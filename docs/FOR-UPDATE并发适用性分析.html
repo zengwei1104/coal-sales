@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SELECT ... FOR UPDATE 适合高并发吗 —— 深度分析</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e4e7ed;
+    --text: #1f2329;
+    --text-sub: #646a73;
+    --accent: #d62d20;
+    --accent-2: #a41e11;
+    --green: #1e7b3c;
+    --green-bg: #e6f7ea;
+    --yellow: #8a6500;
+    --yellow-bg: #fff4d6;
+    --blue: #1d5bbf;
+    --blue-bg: #e3f0ff;
+    --code-bg: #2b2f36;
+    --code-text: #e6edf3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.7;
+    padding-bottom: 60px;
+  }
+
+  /* ===== 顶部 ===== */
+  header {
+    background: linear-gradient(135deg, #1f2329 0%, #2b2f36 55%, #3a211c 100%);
+    color: #fff;
+    padding: 44px 24px 36px;
+    text-align: center;
+  }
+  header h1 { font-size: 28px; font-weight: 700; letter-spacing: .5px; }
+  header h1 code { color: #ff8a7a; font-family: "SFMono-Regular", Consolas, monospace; font-size: 26px; }
+  header .sub { margin-top: 10px; color: #c7ccd4; font-size: 14px; }
+  header .meta { margin-top: 16px; display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  header .meta span {
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.15);
+    padding: 5px 14px; border-radius: 20px; font-size: 12px;
+  }
+
+  /* ===== 布局 ===== */
+  .layout { display: flex; max-width: 1320px; margin: 26px auto 0; gap: 20px; padding: 0 20px; }
+  nav.toc {
+    position: sticky; top: 16px; align-self: flex-start;
+    width: 236px; flex-shrink: 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; max-height: calc(100vh - 40px); overflow-y: auto;
+  }
+  nav.toc h3 {
+    font-size: 12px; color: var(--text-sub); margin-bottom: 10px;
+    text-transform: uppercase; letter-spacing: .8px;
+  }
+  nav.toc a {
+    display: block; color: var(--text); text-decoration: none; font-size: 13px;
+    padding: 7px 10px; border-radius: 8px; margin-bottom: 2px;
+    border-left: 3px solid transparent;
+  }
+  nav.toc a:hover { background: #f0f2f5; border-left-color: var(--accent); }
+  main { flex: 1; min-width: 0; }
+
+  /* ===== 章节 ===== */
+  section {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 26px; margin-bottom: 20px;
+  }
+  section h2 {
+    font-size: 19px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px;
+  }
+  section h2 .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 8px;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 700;
+    flex-shrink: 0;
+  }
+  section h3 { font-size: 15px; margin: 20px 0 10px; color: var(--text); }
+  section p { font-size: 14px; margin-bottom: 12px; color: #3a3f45; }
+  section ul, section ol { margin: 0 0 12px 22px; font-size: 14px; color: #3a3f45; }
+  section li { margin-bottom: 7px; }
+  code.inline {
+    background: #f0f2f5; padding: 2px 6px; border-radius: 5px;
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12.5px;
+    color: #c7254e;
+  }
+
+  /* ===== 结论卡 ===== */
+  .verdict {
+    border-radius: 12px; padding: 20px 24px; margin-bottom: 18px;
+    background: linear-gradient(135deg, #fff8f7 0%, #ffeceb 100%);
+    border: 1px solid #f5c2bd; border-left: 5px solid var(--accent);
+  }
+  .verdict .label {
+    font-size: 12px; color: var(--accent-2); font-weight: 700;
+    letter-spacing: 1px; margin-bottom: 8px;
+  }
+  .verdict .main { font-size: 16px; font-weight: 700; color: #1f2329; line-height: 1.6; }
+  .verdict .main em { color: var(--accent); font-style: normal; }
+
+  /* ===== 表格 ===== */
+  table {
+    width: 100%; border-collapse: collapse; font-size: 13px; margin: 14px 0;
+    border-radius: 8px; overflow: hidden;
+  }
+  th {
+    background: #f0f2f5; padding: 10px 12px; text-align: left;
+    font-weight: 600; color: var(--text-sub); font-size: 12.5px;
+    border-bottom: 2px solid var(--border);
+  }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: #3a3f45; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafbfc; }
+  td.center, th.center { text-align: center; }
+  .badge {
+    display: inline-block; padding: 2px 9px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.red { background: #ffe3e3; color: var(--accent-2); }
+  .badge.yellow { background: var(--yellow-bg); color: var(--yellow); }
+  .badge.blue { background: var(--blue-bg); color: var(--blue); }
+  .badge.green { background: var(--green-bg); color: var(--green); }
+
+  /* ===== 性能条形图 ===== */
+  .bar-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .bar-label { width: 130px; flex-shrink: 0; font-size: 13px; font-weight: 600; text-align: right; }
+  .bar-track { flex: 1; height: 26px; background: #f0f2f5; border-radius: 6px; overflow: hidden; position: relative; }
+  .bar-fill {
+    height: 100%; border-radius: 6px; display: flex; align-items: center;
+    padding-left: 10px; font-size: 11.5px; color: #fff; font-weight: 600;
+  }
+  .bar-fill.red { background: linear-gradient(90deg, #d62d20, #e8574a); width: 18%; }
+  .bar-fill.yellow { background: linear-gradient(90deg, #e09b00, #f2a900); width: 52%; }
+  .bar-fill.blue { background: linear-gradient(90deg, #1d5bbf, #2f81f7); width: 92%; }
+
+  /* ===== 代码块 ===== */
+  .code-block {
+    background: var(--code-bg); border-radius: 10px; overflow: hidden; margin: 14px 0;
+    border: 1px solid #1a1d21;
+  }
+  .code-head {
+    background: #21252b; padding: 8px 14px; font-size: 11.5px; color: #9aa4b0;
+    display: flex; align-items: center; gap: 8px;
+    border-bottom: 1px solid #1a1d21;
+  }
+  .code-head .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5f56; }
+  .code-head .dot.y { background: #ffbd2e; }
+  .code-head .dot.g { background: #27c93f; }
+  .code-head .fname { margin-left: 6px; }
+  pre {
+    padding: 14px 16px; overflow-x: auto;
+    font-family: "SFMono-Regular", Consolas, "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.75; color: var(--code-text);
+  }
+  .c-cmt { color: #6a8a6a; }
+  .c-key { color: #ff7b72; }
+  .c-str { color: #a5d6ff; }
+  .c-num { color: #79c0ff; }
+  .c-type { color: #ffa657; }
+  .c-fn { color: #d2a8ff; }
+  .c-hl { background: rgba(214,45,32,.22); padding: 0 3px; border-radius: 3px; }
+
+  /* ===== 提示框 ===== */
+  .note {
+    border-radius: 10px; padding: 14px 18px; margin: 16px 0; font-size: 13.5px;
+    display: flex; gap: 12px; align-items: flex-start;
+  }
+  .note .ico { font-size: 16px; flex-shrink: 0; line-height: 1.5; }
+  .note.good { background: var(--green-bg); border-left: 4px solid var(--green); color: #14562a; }
+  .note.warn { background: var(--yellow-bg); border-left: 4px solid #f2a900; color: #6b5100; }
+  .note.danger { background: #ffe3e3; border-left: 4px solid var(--accent); color: #7a1a12; }
+  .note.info { background: var(--blue-bg); border-left: 4px solid #2f81f7; color: #14407f; }
+  .note b { font-weight: 700; }
+
+  /* ===== 计算器样式 ===== */
+  .calc {
+    background: #fafbfc; border: 1px dashed #c7ccd4; border-radius: 10px;
+    padding: 16px 20px; margin: 14px 0; font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 13.5px; line-height: 2; color: #3a3f45;
+  }
+  .calc .formula { color: var(--accent-2); font-weight: 700; }
+  .calc .result { color: var(--accent); font-weight: 700; font-size: 15px; }
+
+  /* ===== 四坑卡片 ===== */
+  .pit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 16px 0; }
+  .pit {
+    border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+    background: #fafbfc; border-top: 3px solid var(--accent);
+  }
+  .pit .t { font-size: 13.5px; font-weight: 700; color: var(--accent-2); margin-bottom: 8px; }
+  .pit .d { font-size: 12.5px; color: #4a5058; line-height: 1.65; }
+
+  /* ===== 总结 ===== */
+  .final {
+    background: linear-gradient(135deg, #1f2329, #2b2f36);
+    color: #e6edf3; border-radius: 12px; padding: 26px 28px;
+  }
+  .final h2 { color: #fff; font-size: 18px; margin-bottom: 14px; }
+  .final p { color: #c7ccd4; font-size: 14px; margin-bottom: 10px; }
+  .final ul { color: #c7ccd4; font-size: 13.5px; margin-left: 20px; }
+  .final li { margin-bottom: 8px; }
+  .final b { color: #ff9b8f; }
+
+  footer { text-align: center; color: var(--text-sub); font-size: 12px; margin-top: 30px; }
+
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    nav.toc { position: static; width: 100%; max-height: none; }
+    .bar-label { width: 90px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><code>SELECT ... FOR UPDATE</code> 适合高并发吗？</h1>
+  <div class="sub">悲观锁的性能边界、适用场景与替代方案 —— 结合煤炭销售系统的真实分析</div>
+  <div class="meta">
+    <span>MySQL InnoDB</span>
+    <span>悲观锁 vs 乐观锁 vs Redis 预扣减</span>
+    <span>含实测思路与代码</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <h3>目录</h3>
+    <a href="#s1">① 结论速览</a>
+    <a href="#s2">② 三种方案性能梯队</a>
+    <a href="#s3">③ 为什么不适合：串行是死穴</a>
+    <a href="#s4">④ 四个具体的坑</a>
+    <a href="#s5">⑤ 你的表结构检查</a>
+    <a href="#s6">⑥ 何时该换方案</a>
+    <a href="#s7">⑦ 高并发正解：Redis 预扣减</a>
+    <a href="#s8">⑧ 三个零成本优化</a>
+    <a href="#s9">⑨ 总结</a>
+  </nav>
+
+  <main>
+
+    <!-- ============ 1. 结论 ============ -->
+    <section id="s1">
+      <h2><span class="num">1</span>结论速览</h2>
+
+      <div class="verdict">
+        <div class="label">TL;DR</div>
+        <div class="main">
+          <code class="inline" style="font-size:14px">FOR UPDATE</code> <em>不适合</em>秒杀级高并发（单行串行，20ms 事务只有 50 TPS），
+          但<em>完全适合</em>企业内部业务系统。你的煤炭销售系统正属于后者 —— 用它是正确选择。
+        </div>
+      </div>
+
+      <p>回答这个问题前，必须先定义"高并发"到底是多少量级。同样是"并发"，差了三个数量级：</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>场景类型</th>
+            <th class="center">典型 QPS</th>
+            <th>特征</th>
+            <th class="center">FOR UPDATE 是否合适</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>企业内部系统</b><br><span style="font-size:12px;color:#8b949e">ERP / 进销存 / 煤炭销售</span></td>
+            <td class="center"><b>1 ~ 10</b></td>
+            <td>人工操作触发，低频写</td>
+            <td class="center"><span class="badge green">✓ 完全够用</span></td>
+          </tr>
+          <tr>
+            <td><b>普通互联网业务</b><br><span style="font-size:12px;color:#8b949e">电商下单 / 预约</span></td>
+            <td class="center"><b>100 ~ 1000</b></td>
+            <td>中等并发，可排队</td>
+            <td class="center"><span class="badge yellow">△ 临界，需优化</span></td>
+          </tr>
+          <tr>
+            <td><b>秒杀 / 抢购</b><br><span style="font-size:12px;color:#8b949e">限量发售 / 抢票</span></td>
+            <td class="center"><b>10000+</b></td>
+            <td>瞬时洪峰，单点热点</td>
+            <td class="center"><span class="badge red">✗ 必须换方案</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note info">
+        <span class="ico">💡</span>
+        <div><b>关键认知：</b>「能不能高并发」是个伪命题。真正的问题是「<b>你的并发到底有多高</b>」。为永远达不到的并发量做复杂设计，是典型的过度设计。</div>
+      </div>
+    </section>
+
+    <!-- ============ 2. 性能梯队 ============ -->
+    <section id="s2">
+      <h2><span class="num">2</span>三种方案性能梯队</h2>
+
+      <div class="bar-row">
+        <div class="bar-label">FOR UPDATE<br><span style="font-size:11px;color:#8b949e">悲观锁</span></div>
+        <div class="bar-track"><div class="bar-fill red">~100-1000 TPS</div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">条件更新 / 乐观锁<br><span style="font-size:11px;color:#8b949e">version 版本号</span></div>
+        <div class="bar-track"><div class="bar-fill yellow">~1000-5000 TPS</div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-label">Redis 预扣减<br><span style="font-size:11px;color:#8b949e">内存原子操作</span></div>
+        <div class="bar-track"><div class="bar-fill blue">10000+ TPS</div></div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>方案</th>
+            <th>原理</th>
+            <th>优点</th>
+            <th>缺点</th>
+            <th>适用场景</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>FOR UPDATE</b><br><span class="badge red">悲观锁</span></td>
+            <td>事务内对目标行加排他锁，其他事务排队等待</td>
+            <td>绝对安全、实现简单、无需重试逻辑</td>
+            <td>串行执行、连接占用、有死锁风险</td>
+            <td>低频写、强一致要求</td>
+          </tr>
+          <tr>
+            <td><b>条件更新</b><br><span class="badge yellow">乐观锁</span></td>
+            <td>不加锁，靠 <code class="inline">WHERE 库存 &gt;= 扣减量</code> 判断，失败即重试</td>
+            <td>无锁等待、吞吐更高、无死锁</td>
+            <td>冲突多时大量失败重试，需业务层处理</td>
+            <td>读写混合、冲突率低</td>
+          </tr>
+          <tr>
+            <td><b>Redis 预扣减</b><br><span class="badge blue">内存扣减</span></td>
+            <td>内存中 <code class="inline">DECRBY</code> 原子扣减，成功后异步落库</td>
+            <td>万级吞吐、毫秒响应</td>
+            <td>需预热、异步落库、对账补偿，复杂度极高</td>
+            <td>秒杀、抢购、瞬时洪峰</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ============ 3. 串行是死穴 ============ -->
+    <section id="s3">
+      <h2><span class="num">3</span>为什么不适合：串行是死穴</h2>
+
+      <p><code class="inline">FOR UPDATE</code> 锁的是<b>具体的一行</b>，同一行在同一时刻只能有一个事务持有锁。这意味着同一个 <code class="inline">product_id</code> 的并发请求会<b>全部排队，一个一个执行</b>。</p>
+
+      <p>所以单行吞吐量的理论上限是：</p>
+
+      <div class="calc">
+        <div><span class="formula">单行 QPS ≈ 1000 ms ÷ 持有锁的事务耗时(ms)</span></div>
+        <div style="margin-top:8px;color:#8b949e;font-size:12.5px">原因：锁从 FOR UPDATE 开始持有，到事务 commit 才释放，这段时间内同一行完全串行</div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th class="center">事务耗时</th>
+            <th class="center">单行理论 QPS</th>
+            <th>实际表现</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="center"><b>5 ms</b></td>
+            <td class="center"><b>200</b></td>
+            <td><span class="badge green">尚可接受</span></td>
+          </tr>
+          <tr>
+            <td class="center"><b>20 ms</b></td>
+            <td class="center"><b>50</b></td>
+            <td><span class="badge yellow">高并发下明显卡顿</span></td>
+          </tr>
+          <tr>
+            <td class="center"><b>50 ms</b></td>
+            <td class="center"><b>20</b></td>
+            <td><span class="badge red">一有洪峰就顶不住</span></td>
+          </tr>
+          <tr>
+            <td class="center"><b>200 ms</b><br><span style="font-size:11px;color:#8b949e">含远程调用</span></td>
+            <td class="center"><b>5</b></td>
+            <td><span class="badge red">严重阻塞，连接池必爆</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note danger">
+        <span class="ico">⚠️</span>
+        <div>
+          <b>残酷事实：加连接是没用的。</b>即使把数据库连接池从 10 加到 100，100 个请求也全都在等同一把锁，
+          连接全占着干等，反而把连接池彻底耗尽。高并发下 <code class="inline">FOR UPDATE</code> 最典型的死法不是数据库 CPU 满了，
+          而是<b>连接池被打满</b>，后续请求直接超时。
+        </div>
+      </div>
+
+      <p>用一张时序图看排队是怎么形成的：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">同一商品 ID 的 5 个并发请求</span></div>
+<pre><span class="c-cmt">时刻   请求A          请求B          请求C          请求D          请求E</span>
+t=0    <span class="c-hl">获得锁</span>          排队…          排队…          排队…          排队…
+t=20   commit/释放     <span class="c-hl">获得锁</span>          排队…          排队…          排队…
+t=40                   commit/释放     <span class="c-hl">获得锁</span>          排队…          排队…
+t=60                                   commit/释放     <span class="c-hl">获得锁</span>          排队…
+t=80                                                   commit/释放     <span class="c-hl">获得锁</span>
+
+<span class="c-cmt">→ 总耗时 100ms，5 个请求完全串行。这期间 4 个线程占着数据库连接干等</span>
+<span class="c-cmt">→ 事务 20ms 时，单行极限就是 50 QPS，加多少连接都突破不了</span>
+</pre>
+      </div>
+    </section>
+
+    <!-- ============ 4. 四个坑 ============ -->
+    <section id="s4">
+      <h2><span class="num">4</span>四个具体的坑</h2>
+
+      <div class="pit-grid">
+        <div class="pit">
+          <div class="t">① 锁持有时间 = 整个事务时长</div>
+          <div class="d">锁从 <code class="inline">FOR UPDATE</code> 执行开始，一直持有到 <code class="inline">commit</code>。事务里每多一行非必要操作（日志、消息、文件），锁就多占一份时间。</div>
+        </div>
+        <div class="pit">
+          <div class="t">② 连接池耗尽</div>
+          <div class="d">排队等锁的请求一直占用数据库连接。HikariCP 默认 10 个连接，第 11 个请求直接报 <code class="inline">Connection is not available</code>。</div>
+        </div>
+        <div class="pit">
+          <div class="t">③ 死锁风险</div>
+          <div class="d">需要同时锁多行时（如调拨 A→B），线程1 锁 A 再锁 B，线程2 锁 B 再锁 A，互相等待。MySQL 会检测并回滚一个，用户看到莫名报错。</div>
+        </div>
+        <div class="pit">
+          <div class="t">④ 索引缺失退化成表锁</div>
+          <div class="d">最隐蔽的坑。<code class="inline">WHERE product_id = ?</code> 若该列无索引，InnoDB 会锁住扫描过的所有行，甚至升级为表锁，整张表全被锁死。</div>
+        </div>
+      </div>
+
+      <h3>关于第 ④ 点，详细说明</h3>
+      <p>这是最容易翻车、又最难排查的问题。InnoDB 的行锁是<b>锁索引</b>的，不是锁数据行本身：</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>索引情况</th>
+            <th>加锁范围</th>
+            <th>后果</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>有<b>唯一索引</b>（如你的 uk_product_id）</td>
+            <td>精确锁住 1 行</td>
+            <td><span class="badge green">最优，并发能力最好</span></td>
+          </tr>
+          <tr>
+            <td>有<b>普通索引</b></td>
+            <td>锁住匹配的行 + 间隙锁</td>
+            <td><span class="badge yellow">可能锁住相邻行，有间隙锁竞争</span></td>
+          </tr>
+          <tr>
+            <td><b>无索引</b></td>
+            <td>锁住全表扫描过的所有行</td>
+            <td><span class="badge red">等效表锁，并发直接归零</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note warn">
+        <span class="ico">🔍</span>
+        <div><b>排查方法：</b>用 <code class="inline">EXPLAIN</code> 看执行计划，确认 <code class="inline">key</code> 列不为 NULL，且 <code class="inline">type</code> 不是 <code class="inline">ALL</code>。如果看到 <code class="inline">type: ALL</code>，说明在走全表扫描，锁范围会失控。</div>
+      </div>
+    </section>
+
+    <!-- ============ 5. 表结构检查 ============ -->
+    <section id="s5">
+      <h2><span class="num">5</span>你的表结构检查结果</h2>
+
+      <div class="note good">
+        <span class="ico">✓</span>
+        <div>
+          <b>好消息：你的表结构做对了。</b>
+          <code class="inline">stock</code> 表上定义了 <code class="inline">UNIQUE KEY uk_product_id (product_id)</code>，
+          这是唯一索引，意味着 <code class="inline">FOR UPDATE</code> 会精确锁住一行，<b>不会退化成表锁</b>。这个细节很多人会踩坑，你没有。
+        </div>
+      </div>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">sql/04-stock.sql</span></div>
+<pre><span class="c-key">CREATE TABLE</span> stock (
+    id           <span class="c-type">BIGINT</span> <span class="c-key">PRIMARY KEY AUTO_INCREMENT</span>,
+    product_id   <span class="c-type">BIGINT</span> <span class="c-key">NOT NULL</span>,
+    total_qty    <span class="c-type">DECIMAL</span>(<span class="c-num">12</span>,<span class="c-num">3</span>) <span class="c-key">DEFAULT</span> <span class="c-num">0</span>,
+    ...
+    <span class="c-hl"><span class="c-key">UNIQUE KEY</span> uk_product_id (product_id)</span>   <span class="c-cmt">← 关键：唯一索引</span>
+);
+</pre>
+      </div>
+
+      <p>唯一索引还带来两个额外好处：</p>
+      <ul>
+        <li><b>数据层面防重复</b>：数据库保证一个煤种只有一条库存记录，即使代码有 bug 也插不进第二条</li>
+        <li><b>锁粒度最小</b>：唯一索引等值查询只锁 1 行，是 InnoDB 行锁效率最高的场景</li>
+      </ul>
+
+      <p>你现有的完整防护组合：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">StockServiceImpl.java（现有实现）</span></div>
+<pre><span class="c-cmt">// 保险一：悲观锁，事务内先把这行库存锁住</span>
+Stock stock = baseMapper.<span class="c-fn">selectByProductIdForUpdate</span>(dto.<span class="c-fn">getProductId</span>());
+<span class="c-cmt">// SQL: SELECT * FROM stock WHERE product_id = ? FOR UPDATE</span>
+
+<span class="c-cmt">// 保险二：条件更新，数据库层面兜底防负库存</span>
+<span class="c-cmt">// UPDATE stock SET total_qty = total_qty + ?</span>
+<span class="c-cmt">// WHERE product_id = ? AND total_qty + ? >= 0</span>
+<span class="c-key">int</span> rows = baseMapper.<span class="c-fn">changeStockQty</span>(dto.<span class="c-fn">getProductId</span>(), dto.<span class="c-fn">getChangeQty</span>());
+<span class="c-key">if</span> (rows != <span class="c-num">1</span>) {
+    <span class="c-key">throw new</span> <span class="c-type">BusinessException</span>(<span class="c-str">"库存更新失败"</span>);
+}
+</pre>
+      </div>
+
+      <p><b>为什么两道都要？</b> <code class="inline">FOR UPDATE</code> 保证同一时刻只有一个事务能改这行（串行化）；条件更新 <code class="inline">total_qty + ? &gt;= 0</code> 是最后一道防线 —— 万一锁逻辑被绕过、或有人直接改库，这条 WHERE 也不会让库存变成负数。</p>
+    </section>
+
+    <!-- ============ 6. 何时换 ============ -->
+    <section id="s6">
+      <h2><span class="num">6</span>何时该换方案</h2>
+
+      <p>不用猜，看这几个量化信号：</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>信号</th>
+            <th>说明</th>
+            <th>该做什么</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>同一煤种每秒并发扣减 &gt; <b>50</b></td>
+            <td>明显排队等待</td>
+            <td>考虑乐观锁或 Redis</td>
+          </tr>
+          <tr>
+            <td>出现 <code class="inline">Lock wait timeout exceeded</code></td>
+            <td>锁等待超时（默认 50s）</td>
+            <td>缩短事务 / 换方案</td>
+          </tr>
+          <tr>
+            <td>出现 <code class="inline">Connection is not available</code></td>
+            <td>连接池耗尽</td>
+            <td><b>换方案，别再加连接</b></td>
+          </tr>
+          <tr>
+            <td>接口 P99 响应时间 &gt; <b>1s</b></td>
+            <td>用户体验已崩</td>
+            <td>排查锁等待链路</td>
+          </tr>
+          <tr>
+            <td>业务是秒杀 / 抢购 / 预售</td>
+            <td>瞬时洪峰不可避免</td>
+            <td>必须上 Redis 预扣减</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>对照你的场景</h3>
+      <p>煤炭销售系统的库存操作来自三个入口：<b>过磅（出库）、采购入库、盘点调整</b>。这些全是<b>人工触发</b>的业务动作 —— 一天几百次，峰值也就每秒几次。</p>
+
+      <div class="calc">
+        <div>你的峰值并发 ≈ <span class="result">1 ~ 5</span> 次/秒</div>
+        <div>FOR UPDATE 的安全红线 ≈ <span class="result">50</span> 次/秒</div>
+        <div style="margin-top:8px">差距 <span class="result">10 倍以上</span>，<span style="color:#1e7b3c;font-weight:700">完全在安全区内</span></div>
+      </div>
+
+      <div class="note good">
+        <span class="ico">✓</span>
+        <div><b>结论：不用换。</b>为了「可能永远达不到的并发量」引入 Redis 预扣减，反而会引入分布式事务、数据不一致、对账补偿这些新问题，是典型的<b>过度设计</b>。</div>
+      </div>
+    </section>
+
+    <!-- ============ 7. Redis 预扣减 ============ -->
+    <section id="s7">
+      <h2><span class="num">7</span>高并发正解：Redis 预扣减 + Lua</h2>
+
+      <p>如果你的业务真到了秒杀级别，正解是把扣减搬到内存。核心是用 <b>Lua 脚本</b>保证「判断库存 + 扣减」原子执行：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">StockDeductService.java</span></div>
+<pre><span class="c-cmt">// 库存预扣减 Lua：库存够才扣，返回剩余量；不够返回 -1</span>
+<span class="c-key">private static final</span> <span class="c-type">String</span> DEDUCT_LUA =
+    <span class="c-str">"local stock = tonumber(redis.call('get', KEYS[1])) "</span> +
+    <span class="c-str">"if stock == nil then return -2 end "</span> +           <span class="c-cmt">-- key 不存在，需预热</span>
+    <span class="c-str">"local qty = tonumber(ARGV[1]) "</span> +
+    <span class="c-str">"if stock &lt; qty then return -1 end "</span> +            <span class="c-cmt">-- 库存不足</span>
+    <span class="c-str">"return redis.call('decrby', KEYS[1], qty)"</span>;     <span class="c-cmt">-- 原子扣减</span>
+
+<span class="c-key">public void</span> <span class="c-fn">deductStock</span>(<span class="c-type">Long</span> productId, <span class="c-type">BigDecimal</span> qty) {
+    <span class="c-type">String</span> key = <span class="c-str">"stock:qty:"</span> + productId;
+
+    <span class="c-type">Long</span> remain = redisTemplate.<span class="c-fn">execute</span>(
+            <span class="c-key">new</span> <span class="c-type">DefaultRedisScript</span>&lt;&gt;(DEDUCT_LUA, <span class="c-type">Long</span>.<span class="c-key">class</span>),
+            <span class="c-type">Collections</span>.<span class="c-fn">singletonList</span>(key),
+            qty.<span class="c-fn">toPlainString</span>());
+
+    <span class="c-key">if</span> (remain == <span class="c-key">null</span> || remain == -<span class="c-num">2</span>) {
+        <span class="c-key">throw new</span> <span class="c-type">BusinessException</span>(<span class="c-str">"库存未预热"</span>);
+    }
+    <span class="c-key">if</span> (remain == -<span class="c-num">1</span>) {
+        <span class="c-key">throw new</span> <span class="c-type">BusinessException</span>(<span class="c-str">"库存不足"</span>);
+    }
+
+    <span class="c-cmt">// 内存扣成功后，异步落库（MQ 或线程池），保证最终一致</span>
+    stockMqProducer.<span class="c-fn">sendStockDeductEvent</span>(productId, qty);
+}
+</pre>
+      </div>
+
+      <h3>这套方案必须配套解决的问题</h3>
+      <p>这也是为什么不该轻易上 —— 它把问题从"锁竞争"换成了"一致性保障"：</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>问题</th>
+            <th>说明</th>
+            <th>解决方案</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>库存预热</b></td>
+            <td>Redis 里没有数据，扣减无从谈起</td>
+            <td>启动 / 活动前把 MySQL 库存同步到 Redis</td>
+          </tr>
+          <tr>
+            <td><b>异步落库失败</b></td>
+            <td>Redis 扣成功，但写数据库失败</td>
+            <td>MQ 重试 + 死信队列 + 人工介入</td>
+          </tr>
+          <tr>
+            <td><b>数据对账</b></td>
+            <td>内存与数据库最终不一致</td>
+            <td>定时任务比对差异，自动修复或告警</td>
+          </tr>
+          <tr>
+            <td><b>Redis 宕机</b></td>
+            <td>内存数据丢失，库存无法恢复</td>
+            <td>AOF 持久化 + 从 MySQL 重建</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note warn">
+        <span class="ico">⚖️</span>
+        <div>
+          <b>成本收益对比：</b>换来的是 <b>100 倍并发</b>，付出的是 <b>10 倍复杂度</b>。
+          如果不做秒杀，这笔账不划算。技术选型要看业务，不看理论最优。
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 8. 优化建议 ============ -->
+    <section id="s8">
+      <h2><span class="num">8</span>三个零成本优化</h2>
+
+      <p>不用换方案，但可以让现有的 <code class="inline">FOR UPDATE</code> 更健壮。这三条改动很小，收益很实在：</p>
+
+      <h3>优化一：缩短事务，把非数据库操作移出去</h3>
+      <p>锁持有时间 = 事务时长。事务里每多一项耗时操作，锁就多占一份时间。</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">改进写法</span></div>
+<pre><span class="c-cmt">// ❌ 改前：日志、消息都在事务内，锁被长时间占用</span>
+<span class="c-key">@Transactional</span>(rollbackFor = Exception.<span class="c-key">class</span>)
+<span class="c-key">public void</span> <span class="c-fn">inbound</span>(...) {
+    <span class="c-fn">doInbound</span>(...);
+    logService.<span class="c-fn">save</span>(...);          <span class="c-cmt">// 多余，挪出去</span>
+    mqProducer.<span class="c-fn">send</span>(...);           <span class="c-cmt">// 多余，挪出去</span>
+}
+
+<span class="c-cmt">// ✓ 改后：事务内只保留必须一起回滚的操作</span>
+<span class="c-key">@Transactional</span>(rollbackFor = Exception.<span class="c-key">class</span>)
+<span class="c-key">public void</span> <span class="c-fn">inbound</span>(...) {
+    <span class="c-cmt">// 查锁、改库存、写流水 —— 这三步必须在事务内</span>
+    <span class="c-fn">doInbound</span>(...);
+}
+
+<span class="c-cmt">// 事务提交后再做通知，别占着锁</span>
+<span class="c-key">@TransactionalEventListener</span>(phase = TransactionPhase.AFTER_COMMIT)
+<span class="c-key">public void</span> <span class="c-fn">afterInbound</span>(<span class="c-type">InboundEvent</span> event) {
+    logService.<span class="c-fn">save</span>(...);
+    mqProducer.<span class="c-fn">send</span>(...);
+}
+</pre>
+      </div>
+
+      <h3>优化二：给锁加等待超时，快速失败优于慢慢卡死</h3>
+      <p><code class="inline">innodb_lock_wait_timeout</code> 默认 <b>50 秒</b>。这意味着一个请求可能转圈 50 秒才报错 —— 用户早就以为系统死了。</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">application.yaml</span></div>
+<pre><span class="c-key">spring</span>:
+  <span class="c-key">datasource</span>:
+    <span class="c-key">hikari</span>:
+      <span class="c-key">connection-timeout</span>: <span class="c-num">3000</span>        <span class="c-cmt"># 拿连接最多等 3 秒</span>
+      <span class="c-key">maximum-pool-size</span>: <span class="c-num">10</span>
+    <span class="c-cmt"># JDBC URL 里把锁等待超时改小到 5 秒</span>
+    <span class="c-key">url</span>: jdbc:mysql://localhost:3306/coal_sales?<span class="c-hl">sessionVariables=innodb_lock_wait_timeout=5</span>
+</pre>
+      </div>
+
+      <div class="note info">
+        <span class="ico">💡</span>
+        <div>改成 5 秒后，用户能立刻收到"系统繁忙，请稍后重试"，而不是转圈 50 秒。<b>快速失败是一种更好的用户体验。</b></div>
+      </div>
+
+      <h3>优化三：提前校验，减少无谓的抢锁</h3>
+      <p>让明显非法的请求在<b>进入事务之前</b>就被挡掉，减少锁竞争。你的代码里已经有这个意识了：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">StockServiceImpl.java（已有的好习惯）</span></div>
+<pre><span class="c-cmt">// 参数校验在加锁之前，非法请求根本进不了临界区</span>
+<span class="c-key">if</span> (dto.<span class="c-fn">getChangeQty</span>() == <span class="c-key">null</span>
+        || dto.<span class="c-fn">getChangeQty</span>().<span class="c-fn">compareTo</span>(<span class="c-type">BigDecimal</span>.ZERO) &lt;= <span class="c-num">0</span>) {
+    <span class="c-key">throw new</span> <span class="c-type">BusinessException</span>(<span class="c-str">"入库数量必须大于 0"</span>);
+}
+
+<span class="c-cmt">// 之后再查锁</span>
+<span class="c-type">Stock</span> stock = baseMapper.<span class="c-fn">selectByProductIdForUpdate</span>(dto.<span class="c-fn">getProductId</span>());
+</pre>
+      </div>
+    </section>
+
+    <!-- ============ 9. 总结 ============ -->
+    <section id="s9" style="padding:0;border:none;background:transparent;">
+      <div class="final">
+        <h2>总结</h2>
+        <ul>
+          <li><b>FOR UPDATE 不适合秒杀级高并发</b> —— 单行串行，20ms 事务就只有 50 TPS，加连接也没用，只会打满连接池。</li>
+          <li><b>但完全适合企业内部业务系统</b> —— 煤炭销售系统的库存操作是人工触发的低频写，峰值每秒几次，距离红线差 10 倍以上。</li>
+          <li><b>你的实现是标准最优解</b> —— 唯一索引 + 悲观锁 + 条件更新兜底，这三件套已经是中小项目的最佳实践。</li>
+          <li><b>真正需要担心的不是并发</b>，而是事务写得不够短。把日志、消息移出事务，收益比换方案大得多。</li>
+          <li><b>别为假想的高并发做过度设计</b> —— 引入 Redis 预扣减会把问题从"锁竞争"换成"一致性保障"，复杂度涨 10 倍。</li>
+        </ul>
+        <p style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12);font-size:13.5px;">
+          技术选型的第一原则是<b>匹配业务量级</b>，不是追求理论上的最优性能。
+        </p>
+      </div>
+    </section>
+
+    <footer>
+      本文分析基于 MySQL InnoDB 引擎 · 结合煤炭销售管理系统实际代码 · 供学习参考
+    </footer>
+
+  </main>
+</div>
+
+</body>
+</html>

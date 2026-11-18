@@ -12,6 +12,7 @@ import com.nczy.coalsales.mapper.SysRoleMapper;
 import com.nczy.coalsales.mapper.SysUserMapper;
 import com.nczy.coalsales.security.JwtUtil;
 import com.nczy.coalsales.security.LoginUser;
+import com.nczy.coalsales.security.TokenStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -19,6 +20,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -33,6 +35,9 @@ public class AuthService {
     private final SysRoleMapper sysRoleMapper;
     private final SysMenuMapper sysMenuMapper;
     private final SysDictService sysDictService;
+    //注入redis
+    private final TokenStore tokenStore;
+
 
     @Log("登录")
     public LoginResponse login(LoginRequest request) {
@@ -73,6 +78,10 @@ public class AuthService {
         int expireHours = sysDictService.getParamAsInt("jwt_expire_hours", 2);
         // 6. 签发 token
         String token = JwtUtil.generateToken(user.getUsername(), user.getId(),expireHours);
+
+        // 7. token 写入 Redis 白名单（TTL 与 JWT 过期时间保持一致）
+        Duration ttl = Duration.ofHours(expireHours);
+        tokenStore.save(token, user.getId(), ttl);
 
         LoginUserInfo userInfo = LoginUserInfo.builder()
                 .id(user.getId())

@@ -66,6 +66,17 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Redis -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <!-- Lettuce 连接池（不加则并发时退化为单连接排队） -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-pool2</artifactId>
+        </dependency>
+
         <!-- JWT 三个包：api 编译期用，impl/jackson 运行期用 -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>

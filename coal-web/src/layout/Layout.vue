@@ -10,7 +10,8 @@ import {
   Box,
   Money,
   DataLine,
-  Setting
+  Setting,
+  ArrowDown
 } from '@element-plus/icons-vue'
 import { useUserStore } from '../store/user'
 
@@ -103,17 +104,32 @@ const username = computed(() => {
   return info.realName || info.username || '用户'
 })
 
+// 头像占位文字：姓名/登录名首字
+const avatarText = computed(() =>
+  (userStore.userInfo?.realName || userStore.userInfo?.username || 'U').slice(0, 1).toUpperCase()
+)
+
 // 当前选中的菜单（高亮用）
 const activeMenu = computed(() => route.path)
 
-// 顶栏标题：从菜单树中匹配当前路径
+// 顶栏标题：先看路由 meta（个人中心等不在菜单树里的页面），再从菜单树匹配
 const activeTitle = computed(() => {
+  if (route.meta?.title) return route.meta.title
   for (const group of menuTree) {
     const hit = group.children.find(i => i.path === route.path)
     if (hit) return hit.title
   }
   return '煤炭销售管理系统'
 })
+
+// 顶栏下拉菜单
+const handleCommand = command => {
+  if (command === 'profile') {
+    router.push('/profile')
+  } else if (command === 'logout') {
+    handleLogout()
+  }
+}
 
 // 退出登录
 const handleLogout = () => {
@@ -170,8 +186,19 @@ const handleLogout = () => {
       <el-header class="header">
         <div class="header-title">{{ activeTitle }}</div>
         <div class="header-right">
-          <span class="username">{{ username }}</span>
-          <el-button link type="primary" @click="handleLogout">退出</el-button>
+          <el-dropdown trigger="click" @command="handleCommand">
+            <span class="user-trigger">
+              <span class="avatar-mini">{{ avatarText }}</span>
+              <span class="username">{{ username }}</span>
+              <el-icon class="caret"><ArrowDown /></el-icon>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </el-header>
 
@@ -249,6 +276,36 @@ const handleLogout = () => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.user-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--ink-700);
+  outline: none;
+  transition: background-color 0.15s ease;
+}
+.user-trigger:hover {
+  background-color: var(--ink-100);
+}
+.avatar-mini {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-amber-soft);
+  color: var(--ink-900);
+  font-size: 13px;
+  font-weight: 700;
+}
+.caret {
+  font-size: 12px;
+  color: var(--ink-500);
 }
 .username {
   color: var(--ink-700);

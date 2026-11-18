@@ -4,6 +4,8 @@ import com.nczy.coalsales.common.Result;
 import com.nczy.coalsales.dto.LoginRequest;
 import com.nczy.coalsales.dto.LoginResponse;
 import com.nczy.coalsales.service.AuthService;
+import com.nczy.coalsales.security.TokenStore;
+import org.springframework.web.bind.annotation.RequestHeader;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final TokenStore tokenStore;
+
 
     /**
      * 登录
@@ -30,9 +34,10 @@ public class AuthController {
     }
     // AuthController 里加一个方法
     @PostMapping("/logout")
-    public Result<Void> logout() {
-        // JWT 无状态，服务端无需处理，前端删除本地 token 即可
-        // 后续可在此记录退出日志
+    public Result<Void> logout(@RequestHeader(value = "Authorization", required = false) String header) {
+        if (header != null && header.startsWith("Bearer ")) {
+            tokenStore.remove(header.substring(7));
+        }
         return Result.success("退出成功", null);
     }
 }

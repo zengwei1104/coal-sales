@@ -11,8 +11,8 @@ import com.nczy.coalsales.dto.UpdateUserDTO;
 import com.nczy.coalsales.dto.UserCreateDTO;
 import com.nczy.coalsales.entity.SysUser;
 import com.nczy.coalsales.mapper.SysUserMapper;
+import com.nczy.coalsales.security.TokenStore;
 import com.nczy.coalsales.service.SysUserService;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -22,9 +22,11 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
         implements SysUserService {
 
     private final PasswordEncoder passwordEncoder;
+    private final TokenStore tokenStore;
 
-    public SysUserServiceImpl(PasswordEncoder passwordEncoder) {
+    public SysUserServiceImpl(PasswordEncoder passwordEncoder, TokenStore tokenStore) {
         this.passwordEncoder = passwordEncoder;
+        this.tokenStore = tokenStore;
     }
 
     @Override
@@ -32,17 +34,20 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
         // 1. 查用户
         SysUser user = getById(userId);
         if (user == null) {
-            throw new BadCredentialsException("用户不存在");
+            throw new BusinessException("用户不存在");
         }
 
         // 2. 校验旧密码（BCrypt 必须用 matches，不能 equals）
+        //    注意：这里必须抛 BusinessException，不能抛 BadCredentialsException。
+        //    后者继承 AuthenticationException，会被全局处理器映射成 HTTP 401，
+        //    前端拦截器收到 401 就会清 token 跳登录页 —— 用户输错一次密码直接被踢下线。
         if (!passwordEncoder.matches(dto.getOldPassword(), user.getPassword())) {
-            throw new BadCredentialsException("旧密码错误");
+            throw new BusinessException("当前密码错误");
         }
 
         // 3. 新旧不能相同（可选）
         if (passwordEncoder.matches(dto.getNewPassword(), user.getPassword())) {
-            throw new IllegalArgumentException("新密码不能与旧密码相同");
+            throw new BusinessException("新密码不能与当前密码相同");
         }
 
         // 4. 加密新密码并更新（只更新 password 字段）
@@ -50,6 +55,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
         update.setId(userId);
         update.setPassword(passwordEncoder.encode(dto.getNewPassword()));
         updateById(update);
+
+        // 5. 密码已变更：让该用户所有在用 token 立即失效（需重新登录）
+        tokenStore.kickUser(userId);
     }
 
     @Override
@@ -68,6 +76,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
 
         // 3. 逻辑删除（不是真的从数据库删，是把 deleted 置为 1）
         removeById(id);
+
+        // 4. 清掉白名单残留，避免脏 key 留到 TTL 过期
+        tokenStore.kickUser(id);
     }
 
     @Override
@@ -139,6 +150,11 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser>
 
         // 4. 更新（只更新非 null 字段）
         updateById(update);
+
+        // 5. 禁用用户时踢下线（status 可能为 null，先判空再拆箱，避免 NPE）
+        if (dto.getStatus() != null && dto.getStatus() == 0) {
+            tokenStore.kickUser(id);
+        }
     }
 
 

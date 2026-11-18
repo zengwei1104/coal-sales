@@ -1,0 +1,1928 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Redis 命令速查手册（详细版）</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e4e7ed;
+    --text: #1f2329;
+    --text-sub: #646a73;
+    --accent: #d62d20;      /* Redis 红 */
+    --accent-2: #a41e11;
+    --code-bg: #2b2f36;      /* 深色代码块 */
+    --code-text: #e6edf3;
+    --string: #f2a900;
+    --hash: #2f81f7;
+    --list: #4ac26b;
+    --set: #b072f0;
+    --zset: #f04a8a;
+    --stream: #00bcd4;
+    --bitmap: #9e9e9e;
+    --geo: #795548;
+    --hll: #607d8b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding-bottom: 60px;
+  }
+  /* 顶部 */
+  header {
+    background: linear-gradient(135deg, #1f2329 0%, #2b2f36 60%, #3a211c 100%);
+    color: #fff;
+    padding: 40px 24px 32px;
+    text-align: center;
+  }
+  header h1 { font-size: 30px; font-weight: 700; letter-spacing: 1px; }
+  header h1 .logo { color: var(--accent); }
+  header p { margin-top: 8px; color: #c7ccd4; font-size: 14px; }
+  header .meta { margin-top: 14px; display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  header .meta span {
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.15);
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+  }
+  /* 侧边目录 */
+  .layout { display: flex; max-width: 1400px; margin: 24px auto 0; gap: 20px; padding: 0 20px; }
+  nav.toc {
+    position: sticky; top: 16px; align-self: flex-start;
+    width: 250px; flex-shrink: 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; max-height: calc(100vh - 40px); overflow-y: auto;
+  }
+  nav.toc h3 { font-size: 13px; color: var(--text-sub); margin-bottom: 10px; text-transform: uppercase; letter-spacing: .5px; }
+  nav.toc a {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--text); text-decoration: none; font-size: 13px;
+    padding: 7px 10px; border-radius: 8px; margin-bottom: 2px;
+  }
+  nav.toc a:hover { background: #f0f2f5; }
+  nav.toc a .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  main { flex: 1; min-width: 0; }
+  /* 章节 */
+  section { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-bottom: 20px; }
+  section h2 {
+    font-size: 20px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px;
+  }
+  section h2 .bar { width: 5px; height: 22px; border-radius: 3px; }
+  section > .desc { color: var(--text-sub); font-size: 13px; margin-bottom: 18px; }
+  /* 命令卡片 */
+  .cmd {
+    border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden;
+  }
+  .cmd-head {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    background: #fafbfc; border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .cmd-head .name { font-family: "SFMono-Regular", Consolas, "Courier New", monospace; font-weight: 700; font-size: 14px; }
+  .cmd-head .syntax {
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px; color: var(--text-sub);
+    background: #f0f2f5; padding: 2px 8px; border-radius: 6px; flex: 1; min-width: 200px;
+  }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 12px; white-space: nowrap; }
+  .tag.str { background: #fff4d6; color: #8a6500; }
+  .tag.hash { background: #e3f0ff; color: #1d5bbf; }
+  .tag.list { background: #e6f7ea; color: #1e7b3c; }
+  .tag.set { background: #f2e6ff; color: #6c2fb0; }
+  .tag.zset { background: #ffe3ef; color: #c02365; }
+  .tag.stream { background: #e0f7fa; color: #007c91; }
+  .tag.gen { background: #eef0f2; color: #555b63; }
+  .tag.geo { background: #efe5e0; color: #5b4036; }
+  .tag.complex { background: #e8eaf6; color: #3949ab; }
+  .cmd-body { padding: 12px 14px; }
+  .cmd-body .desc-line { font-size: 13px; margin-bottom: 8px; }
+  .cmd-body .ret { font-size: 12px; color: var(--text-sub); margin-bottom: 8px; }
+  .cmd-body .ret b { color: var(--text); }
+  .example {
+    background: var(--code-bg); color: var(--code-text);
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px;
+    padding: 10px 12px; border-radius: 8px; overflow-x: auto; white-space: pre;
+    margin-bottom: 6px;
+  }
+  .example .cmt { color: #7ee787; }
+  .example .out { color: #79c0ff; }
+  .example .key { color: #ffa657; }
+  /* 数据类型说明卡片 */
+  .type-intro {
+    border-left: 4px solid var(--border);
+    background: #fafbfc; padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 13px;
+  }
+  .type-intro b { color: var(--text); }
+  table.meta { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
+  table.meta th, table.meta td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+  table.meta th { background: #f0f2f5; font-weight: 600; width: 140px; color: var(--text-sub); }
+  footer { text-align: center; color: var(--text-sub); font-size: 12px; margin-top: 30px; }
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    nav.toc { position: static; width: 100%; max-height: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="logo">Redis</span> 命令速查手册</h1>
+  <p>通用命令 + 全部数据类型命令 · 详细版（含语法 / 返回值 / 示例）</p>
+  <div class="meta">
+    <span>Redis 7.x</span>
+    <span>数据类型 8 大类</span>
+    <span>命令总数 200+</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <h3>目录导航</h3>
+    <a href="#intro"><span class="dot" style="background:#e91e63"></span>基础概念</a>
+    <a href="#key"><span class="dot" style="background:#e91e63"></span>通用 / Key 命令</a>
+    <a href="#string"><span class="dot" style="background:var(--string)"></span>String 字符串</a>
+    <a href="#hash"><span class="dot" style="background:var(--hash)"></span>Hash 哈希</a>
+    <a href="#list"><span class="dot" style="background:var(--list)"></span>List 列表</a>
+    <a href="#set"><span class="dot" style="background:var(--set)"></span>Set 集合</a>
+    <a href="#zset"><span class="dot" style="background:var(--zset)"></span>Sorted Set 有序集合</a>
+    <a href="#stream"><span class="dot" style="background:var(--stream)"></span>Stream 流</a>
+    <a href="#bitmap"><span class="dot" style="background:var(--bitmap)"></span>Bitmap 位图</a>
+    <a href="#geo"><span class="dot" style="background:var(--geo)"></span>Geospatial 地理</a>
+    <a href="#hll"><span class="dot" style="background:var(--hll)"></span>HyperLogLog</a>
+    <a href="#pubsub"><span class="dot" style="background:var(--complex)"></span>发布订阅</a>
+    <a href="#tx"><span class="dot" style="background:var(--complex)"></span>事务</a>
+    <a href="#script"><span class="dot" style="background:var(--complex)"></span>Lua 脚本</a>
+    <a href="#server"><span class="dot" style="background:var(--complex)"></span>服务器管理</a>
+  </nav>
+
+  <main>
+
+    <!-- ============ 基础概念 ============ -->
+    <section id="intro">
+      <h2><span class="bar" style="background:#e91e63"></span>基础概念</h2>
+      <div class="type-intro">
+        Redis 是一个基于内存的高性能 <b>Key-Value</b> 数据库。命令通用格式为
+        <b>命令 键 [参数...]</b>。Redis 命令不区分大小写，但键名和值区分大小写。
+      </div>
+      <table class="meta">
+        <tr><th>默认端口</th><td>6379</td></tr>
+        <tr><th>默认数据库</th><td>16 个（0 ~ 15），默认使用 0 号库</td></tr>
+        <tr><th>键命名建议</th><td>用冒号分层，如 <code>user:1001:info</code>、<code>order:2024:list</code></td></tr>
+        <tr><th>过期时间单位</th><td>秒（EX / EXPIRE）或毫秒（PX / PEXPIRE）</td></tr>
+        <tr><th>数据持久化</th><td>RDB（快照）+ AOF（追加日志）</td></tr>
+      </table>
+    </section>
+
+    <!-- ============ 通用 / Key 命令 ============ -->
+    <section id="key">
+      <h2><span class="bar" style="background:#e91e63"></span>通用 / Key 命令</h2>
+      <div class="desc">适用于所有类型的键，用于键的查询、删除、过期、改名、类型判断等。</div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">KEYS</span><span class="syntax">KEYS pattern</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">查找所有符合给定模式（pattern）的键。支持 <code>* ? [] [^] \</code> 通配符。</div>
+          <div class="ret">返回：<b>匹配的键列表</b>（数组）。<b>注意：生产环境慎用，会阻塞，建议用 SCAN。</b></div>
+          <div class="example"><span class="cmt"># 返回所有键</span>
+KEYS *
+<span class="cmt"># 返回 user 开头的键</span>
+KEYS user*
+<span class="out">1) "user:1001"  2) "user:1002"</span>
+<span class="cmt"># 匹配 h?llo（? 代表单个字符）</span>
+KEYS h?llo</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SCAN</span><span class="syntax">SCAN cursor [MATCH pattern] [COUNT count] [TYPE type]</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">迭代遍历数据库中的键，基于游标（cursor），不会阻塞服务器，是 KEYS 的安全替代。</div>
+          <div class="ret">返回：<b>下一游标 + 一批键</b>。游标为 0 时表示遍历结束。</div>
+          <div class="example"><span class="cmt"># 每次返回 100 个，匹配 order:*</span>
+SCAN 0 MATCH order:* COUNT 100
+<span class="out">1) "128"   2) 1) "order:1"  2) "order:2"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">EXISTS</span><span class="syntax">EXISTS key [key ...]</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">检查一个或多个键是否存在。</div>
+          <div class="ret">返回：<b>存在的键数量</b>（整数）。</div>
+          <div class="example">EXISTS user:1001 user:1002
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">TYPE</span><span class="syntax">TYPE key</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回键所储存值的类型。</div>
+          <div class="ret">返回：<b>string / list / set / zset / hash / stream / none</b>（键不存在返回 none）。</div>
+          <div class="example">TYPE user:1001
+<span class="out">hash</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">DEL</span><span class="syntax">DEL key [key ...]</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">删除一个或多个键（同步删除，直接释放内存）。</div>
+          <div class="ret">返回：<b>被删除键的数量</b>（整数）。</div>
+          <div class="example">DEL user:1001 temp:key
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">UNLINK</span><span class="syntax">UNLINK key [key ...]</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">异步删除键（非阻塞）。与 DEL 功能相同，但释放内存的操作在后台线程执行，适合删除大键。</div>
+          <div class="ret">返回：<b>被删除键的数量</b>（整数）。</div>
+          <div class="example">UNLINK big:list:key
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">EXPIRE</span><span class="syntax">EXPIRE key seconds [NX|XX|GT|LT]</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">为键设置过期时间（秒）。可选 NX（仅在无过期时设）、XX（仅在有过期时设）、GT/LT。</div>
+          <div class="ret">返回：<b>1</b> 设置成功，<b>0</b> 键不存在或条件不满足。</div>
+          <div class="example">EXPIRE session:token 3600
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PEXPIRE</span><span class="syntax">PEXPIRE key milliseconds</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">为键设置过期时间（毫秒）。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example">PEXPIRE token 5000
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">EXPIREAT</span><span class="syntax">EXPIREAT key unix-timestamp</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">为键设置绝对过期时间（Unix 时间戳，秒）。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example"><span class="cmt"># 2024-12-31 23:59:59 过期</span>
+EXPIREAT key 1735660799</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">TTL</span><span class="syntax">TTL key</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回键的剩余生存时间（秒）。</div>
+          <div class="ret">返回：<b>剩余秒数</b>；<b>-1</b> 键存在但没设置过期；<b>-2</b> 键不存在。</div>
+          <div class="example">TTL session:token
+<span class="out">(integer) 3540</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PTTL</span><span class="syntax">PTTL key</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回键的剩余生存时间（毫秒）。</div>
+          <div class="ret">返回：<b>剩余毫秒数 / -1 / -2</b>。</div>
+          <div class="example">PTTL token
+<span class="out">(integer) 4998123</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PERSIST</span><span class="syntax">PERSIST key</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">移除键的过期时间，使其永久存在。</div>
+          <div class="ret">返回：<b>1</b> 成功移除过期；<b>0</b> 键不存在或本身无过期。</div>
+          <div class="example">PERSIST session:token
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">RENAME</span><span class="syntax">RENAME key newkey</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将键重命名。若 newkey 已存在会被覆盖。</div>
+          <div class="ret">返回：<b>OK</b>；键不存在报错。</div>
+          <div class="example">RENAME old:name new:name
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">RENAMENX</span><span class="syntax">RENAMENX key newkey</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">仅当 newkey 不存在时才重命名（不覆盖）。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example">RENAMENX old:name new:name
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">MOVE</span><span class="syntax">MOVE key db</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将键移动到指定的另一个数据库（db 0~15）。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example">MOVE user:1001 2
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">RANDOMKEY</span><span class="syntax">RANDOMKEY</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">从当前数据库随机返回一个键。</div>
+          <div class="ret">返回：<b>随机键名</b>；数据库为空返回 nil。</div>
+          <div class="example">RANDOMKEY
+<span class="out">"user:1001"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">DUMP / RESTORE</span><span class="syntax">DUMP key | RESTORE key ttl serialized-value</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">DUMP 序列化键值并返回；RESTORE 反序列化并恢复（可设置 ttl 毫秒）。用于跨实例迁移。</div>
+          <div class="ret">DUMP 返回：<b>序列化的二进制值</b>；RESTORE 返回：<b>OK</b>。</div>
+          <div class="example">DUMP user:1001
+<span class="out">"\x00\x03user\x06..."</span>
+RESTORE user:1001 0 "\x00\x03user\x06..."</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">OBJECT</span><span class="syntax">OBJECT ENCODING key | REFCOUNT key | IDLETIME key | FREQ key</span><span class="tag gen">通用</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">查看键的内部信息：编码方式（int/embstr/raw/ziplist/hashtable...）、引用计数、空闲时间、访问频率。</div>
+          <div class="ret">返回：<b>对应信息</b>。</div>
+          <div class="example">OBJECT ENCODING count:key
+<span class="out">"int"</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ String ============ -->
+    <section id="string">
+      <h2><span class="bar" style="background:var(--string)"></span>String 字符串</h2>
+      <div class="type-intro">
+        <b>String</b> 是最基本的数据类型，一个键对应一个值，值可以是字符串、整数或浮点数，
+        二进制安全，最大可存 <b>512MB</b>。常用于缓存、计数器、分布式锁、Session 等场景。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SET</span><span class="syntax">SET key value [EX sec|PX ms] [NX|XX] [GET] [KEEPTTL]</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">设置键值。EX/PX 设过期，NX 仅键不存在时设（可用于分布式锁），XX 仅键存在时设，GET 返回旧值。</div>
+          <div class="ret">返回：<b>OK</b>；使用 NX 且键已存在返回 nil；使用 GET 返回旧值。</div>
+          <div class="example">SET name "zhangsan"
+<span class="out">OK</span>
+<span class="cmt"># 设置并加 10 秒过期</span>
+SET token abc123 EX 10
+<span class="cmt"># 仅当不存在时设置（分布式锁核心）</span>
+SET lock:order:1 uuid NX EX 30</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SETNX</span><span class="syntax">SETNX key value</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">仅当键不存在时设置值（SET if Not eXists）。已废弃，建议用 SET NX。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example">SETNX lock:key 1
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SETEX</span><span class="syntax">SETEX key seconds value</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">设置键值并同时指定过期时间（秒）。原子操作。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">SETEX session:1 3600 "data"
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GET</span><span class="syntax">GET key</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">获取键的值。</div>
+          <div class="ret">返回：<b>字符串值</b>；键不存在返回 nil；键类型不是 string 报错。</div>
+          <div class="example">GET name
+<span class="out">"zhangsan"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GETSET</span><span class="syntax">GETSET key value</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">设置新值并返回旧值（已废弃，建议用 SET ... GET）。</div>
+          <div class="ret">返回：<b>旧值</b>。</div>
+          <div class="example">GETSET name "lisi"
+<span class="out">"zhangsan"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">MGET</span><span class="syntax">MGET key [key ...]</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">一次获取多个键的值（批量查询，减少网络往返）。</div>
+          <div class="ret">返回：<b>值列表</b>，不存在的键返回 nil。</div>
+          <div class="example">MGET name age city
+<span class="out">1) "zhangsan"  2) "25"  3) (nil)</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">MSET</span><span class="syntax">MSET key value [key value ...]</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">一次设置多个键值对（原子操作，全部成功或全部失败）。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">MSET name "zs" age "25" city "beijing"
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">MSETNX</span><span class="syntax">MSETNX key value [key value ...]</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">仅当所有给定键都不存在时才设置。</div>
+          <div class="ret">返回：<b>1</b> 全部设置成功；<b>0</b> 有任一键已存在则全部不设置。</div>
+          <div class="example">MSETNX k1 v1 k2 v2
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">INCR / DECR</span><span class="syntax">INCR key | DECR key</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将键值加 1 / 减 1（原子操作，值须为整数，键不存在视为 0）。常用于计数器、限流。</div>
+          <div class="ret">返回：<b>运算后的值</b>。</div>
+          <div class="example">INCR view:count
+<span class="out">(integer) 1</span>
+DECR view:count
+<span class="out">(integer) 0</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">INCRBY / DECRBY</span><span class="syntax">INCRBY key increment | DECRBY key decrement</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将键值增加 / 减少指定的整数。</div>
+          <div class="ret">返回：<b>运算后的值</b>。</div>
+          <div class="example">INCRBY stock 10
+<span class="out">(integer) 10</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">INCRBYFLOAT</span><span class="syntax">INCRBYFLOAT key increment</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将键值增加指定的浮点数（支持小数）。</div>
+          <div class="ret">返回：<b>运算后的浮点值</b>（字符串形式）。</div>
+          <div class="example">INCRBYFLOAT price 2.5
+<span class="out">"12.5"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">APPEND</span><span class="syntax">APPEND key value</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将 value 追加到键已有值的末尾。键不存在则相当于 SET。</div>
+          <div class="ret">返回：<b>追加后字符串的总长度</b>。</div>
+          <div class="example">APPEND name "wangwu"
+<span class="out">(integer) 10</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">STRLEN</span><span class="syntax">STRLEN key</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回字符串值的长度（字节数）。</div>
+          <div class="ret">返回：<b>长度</b>；键不存在返回 0。</div>
+          <div class="example">STRLEN name
+<span class="out">(integer) 8</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GETRANGE</span><span class="syntax">GETRANGE key start end</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回字符串的子串，下标可为负数（-1 表示最后一个字符）。</div>
+          <div class="ret">返回：<b>子串</b>。</div>
+          <div class="example">GETRANGE name 0 3
+<span class="out">"zhan"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SETRANGE</span><span class="syntax">SETRANGE key offset value</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">从指定偏移量开始覆盖写入字符串。</div>
+          <div class="ret">返回：<b>修改后字符串长度</b>。</div>
+          <div class="example">SETRANGE name 0 "Li"
+<span class="out">(integer) 8</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GETDEL</span><span class="syntax">GETDEL key</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">获取值并删除该键（Redis 6.2+）。</div>
+          <div class="ret">返回：<b>值</b>；键不存在返回 nil。</div>
+          <div class="example">GETDEL name
+<span class="out">"zhangsan"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GETEX</span><span class="syntax">GETEX key [EX sec|PX ms|PERSIST]</span><span class="tag str">String</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">获取值并同时设置/清除过期时间（Redis 6.2+）。</div>
+          <div class="ret">返回：<b>值</b>。</div>
+          <div class="example">GETEX key EX 100
+<span class="out">"value"</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Hash ============ -->
+    <section id="hash">
+      <h2><span class="bar" style="background:var(--hash)"></span>Hash 哈希</h2>
+      <div class="type-intro">
+        <b>Hash</b> 是一个 string 类型的 field-value 映射表，适合存储对象（如用户信息、商品信息）。
+        一个 hash 最多可存 <b>2^32-1</b> 个字段。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HSET</span><span class="syntax">HSET key field value [field value ...]</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">设置 hash 中一个或多个字段的值（字段已存在则覆盖）。</div>
+          <div class="ret">返回：<b>新增的字段数量</b>（被覆盖的字段不计数）。</div>
+          <div class="example">HSET user:1001 name "zs" age 25 city "bj"
+<span class="out">(integer) 3</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HSETNX</span><span class="syntax">HSETNX key field value</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">仅当字段不存在时设置。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example">HSETNX user:1001 email "zs@x.com"
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HGET</span><span class="syntax">HGET key field</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">获取 hash 中指定字段的值。</div>
+          <div class="ret">返回：<b>字段值</b>；字段或键不存在返回 nil。</div>
+          <div class="example">HGET user:1001 name
+<span class="out">"zs"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HMGET</span><span class="syntax">HMGET key field [field ...]</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">一次获取多个字段的值。</div>
+          <div class="ret">返回：<b>值列表</b>，不存在的字段返回 nil。</div>
+          <div class="example">HMGET user:1001 name age
+<span class="out">1) "zs"  2) "25"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HMSET</span><span class="syntax">HMSET key field value [field value ...]</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">一次设置多个字段（已废弃，功能同 HSET）。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">HMSET user:1001 a 1 b 2
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HGETALL</span><span class="syntax">HGETALL key</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回 hash 中所有字段和值（field, value 交替返回）。</div>
+          <div class="ret">返回：<b>field-value 交替的列表</b>。</div>
+          <div class="example">HGETALL user:1001
+<span class="out">1) "name"  2) "zs"  3) "age"  4) "25"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HDEL</span><span class="syntax">HDEL key field [field ...]</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">删除 hash 中一个或多个字段。</div>
+          <div class="ret">返回：<b>被删除字段数量</b>。</div>
+          <div class="example">HDEL user:1001 city
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HEXISTS</span><span class="syntax">HEXISTS key field</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">判断字段是否存在。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example">HEXISTS user:1001 name
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HLEN</span><span class="syntax">HLEN key</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回 hash 中字段的数量。</div>
+          <div class="ret">返回：<b>字段数量</b>；键不存在返回 0。</div>
+          <div class="example">HLEN user:1001
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HKEYS</span><span class="syntax">HKEYS key</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回 hash 中所有字段名。</div>
+          <div class="ret">返回：<b>字段名列表</b>。</div>
+          <div class="example">HKEYS user:1001
+<span class="out">1) "name"  2) "age"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HVALS</span><span class="syntax">HVALS key</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回 hash 中所有值。</div>
+          <div class="ret">返回：<b>值列表</b>。</div>
+          <div class="example">HVALS user:1001
+<span class="out">1) "zs"  2) "25"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HINCRBY</span><span class="syntax">HINCRBY key field increment</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将字段值增加指定整数。</div>
+          <div class="ret">返回：<b>运算后的值</b>。</div>
+          <div class="example">HINCRBY user:1001 age 1
+<span class="out">(integer) 26</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HINCRBYFLOAT</span><span class="syntax">HINCRBYFLOAT key field increment</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将字段值增加指定浮点数。</div>
+          <div class="ret">返回：<b>运算后的浮点值</b>。</div>
+          <div class="example">HINCRBYFLOAT user:1001 score 1.5
+<span class="out">"91.5"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">HSCAN</span><span class="syntax">HSCAN key cursor [MATCH pattern] [COUNT count]</span><span class="tag hash">Hash</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">迭代遍历 hash 中的字段和值（游标式，不会阻塞）。</div>
+          <div class="ret">返回：<b>下一游标 + field-value 列表</b>。</div>
+          <div class="example">HSCAN user:1001 0 MATCH n*
+<span class="out">1) "0"  2) 1) "name"  2) "zs"</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ List ============ -->
+    <section id="list">
+      <h2><span class="bar" style="background:var(--list)"></span>List 列表</h2>
+      <div class="type-intro">
+        <b>List</b> 是双向链表结构，支持从两端操作，元素可重复，有序。
+        适合消息队列、最新消息列表、栈/队列等场景。列表最多可存 <b>2^32-1</b> 个元素。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LPUSH</span><span class="syntax">LPUSH key value [value ...]</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将一个或多个值插入到列表头部（左侧）。多个值时按顺序逐个插入头部。</div>
+          <div class="ret">返回：<b>插入后列表长度</b>。</div>
+          <div class="example">LPUSH mylist a b c
+<span class="out">(integer) 3</span>
+<span class="cmt"># 结果列表：c b a</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">RPUSH</span><span class="syntax">RPUSH key value [value ...]</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将一个或多个值插入到列表尾部（右侧）。</div>
+          <div class="ret">返回：<b>插入后列表长度</b>。</div>
+          <div class="example">RPUSH mylist d e
+<span class="out">(integer) 5</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LPUSHX / RPUSHX</span><span class="syntax">LPUSHX key value | RPUSHX key value</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">仅当键存在且为 list 时才插入头部/尾部。</div>
+          <div class="ret">返回：<b>插入后长度</b>；键不存在返回 0。</div>
+          <div class="example">LPUSHX mylist x
+<span class="out">(integer) 6</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LPOP</span><span class="syntax">LPOP key [count]</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">移除并返回列表头部元素。Redis 6.2+ 支持 count 一次弹出多个。</div>
+          <div class="ret">返回：<b>弹出的元素</b>；列表为空返回 nil。</div>
+          <div class="example">LPOP mylist
+<span class="out">"c"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">RPOP</span><span class="syntax">RPOP key [count]</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">移除并返回列表尾部元素。</div>
+          <div class="ret">返回：<b>弹出的元素</b>；为空返回 nil。</div>
+          <div class="example">RPOP mylist
+<span class="out">"e"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LRANGE</span><span class="syntax">LRANGE key start stop</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回列表指定区间的元素（下标支持负数，-1 表示最后）。0 -1 表示全部。</div>
+          <div class="ret">返回：<b>元素列表</b>。</div>
+          <div class="example">LRANGE mylist 0 -1
+<span class="out">1) "c"  2) "b"  3) "a"  4) "d"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LLEN</span><span class="syntax">LLEN key</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回列表长度。</div>
+          <div class="ret">返回：<b>长度</b>；键不存在返回 0。</div>
+          <div class="example">LLEN mylist
+<span class="out">(integer) 4</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LINDEX</span><span class="syntax">LINDEX key index</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回列表中指定下标（index）的元素。</div>
+          <div class="ret">返回：<b>元素</b>；下标越界返回 nil。</div>
+          <div class="example">LINDEX mylist 1
+<span class="out">"b"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LSET</span><span class="syntax">LSET key index value</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将列表中指定下标的元素设为新值。</div>
+          <div class="ret">返回：<b>OK</b>；下标越界报错。</div>
+          <div class="example">LSET mylist 0 "first"
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LINSERT</span><span class="syntax">LINSERT key BEFORE|AFTER pivot value</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">在 pivot 元素之前或之后插入 value。</div>
+          <div class="ret">返回：<b>插入后长度</b>；pivot 不存在返回 -1；键不存在返回 0。</div>
+          <div class="example">LINSERT mylist BEFORE b "new"
+<span class="out">(integer) 5</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LREM</span><span class="syntax">LREM key count value</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">删除列表中指定数量的 value。count&gt;0 从头删，count&lt;0 从尾删，count=0 删全部。</div>
+          <div class="ret">返回：<b>被删除元素数量</b>。</div>
+          <div class="example">LREM mylist 2 "a"
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LTRIM</span><span class="syntax">LTRIM key start stop</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">只保留列表指定区间内的元素，其余删除（常用于截断队列）。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example"><span class="cmt"># 只保留前 100 个元素</span>
+LTRIM mylist 0 99</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">RPOPLPUSH</span><span class="syntax">RPOPLPUSH source destination</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将 source 列表尾部元素弹出并插入到 destination 头部（原子）。用于可靠队列。</div>
+          <div class="ret">返回：<b>被移动的元素</b>；source 为空返回 nil。</div>
+          <div class="example">RPOPLPUSH queue:src queue:dst
+<span class="out">"element"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">LMOVE</span><span class="syntax">LMOVE source dest LEFT|RIGHT LEFT|RIGHT</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">RPOPLPUSH 的通用版（Redis 6.2+），可指定弹出和插入的方向。</div>
+          <div class="ret">返回：<b>被移动的元素</b>。</div>
+          <div class="example">LMOVE q1 q2 RIGHT LEFT
+<span class="out">"element"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">BLPOP</span><span class="syntax">BLPOP key [key ...] timeout</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">阻塞式弹出头部元素，列表为空时阻塞等待直到超时（秒，0 表示永久阻塞）。</div>
+          <div class="ret">返回：<b>[key, element]</b>；超时返回 nil。</div>
+          <div class="example">BLPOP task:queue 30
+<span class="out">1) "task:queue"  2) "task1"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">BRPOP</span><span class="syntax">BRPOP key [key ...] timeout</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">阻塞式弹出尾部元素。</div>
+          <div class="ret">返回：<b>[key, element]</b>；超时返回 nil。</div>
+          <div class="example">BRPOP task:queue 0
+<span class="out">1) "task:queue"  2) "task9"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">BRPOPLPUSH</span><span class="syntax">BRPOPLPUSH source destination timeout</span><span class="tag list">List</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">阻塞版 RPOPLPUSH。</div>
+          <div class="ret">返回：<b>被移动的元素</b>；超时返回 nil。</div>
+          <div class="example">BRPOPLPUSH q1 q2 10
+<span class="out">"element"</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Set ============ -->
+    <section id="set">
+      <h2><span class="bar" style="background:var(--set)"></span>Set 集合</h2>
+      <div class="type-intro">
+        <b>Set</b> 是无序、元素唯一的集合，底层是哈希表，支持交集、并集、差集运算。
+        适合去重、标签、共同关注、抽奖等场景。最多 <b>2^32-1</b> 个元素。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SADD</span><span class="syntax">SADD key member [member ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">向集合添加一个或多个成员（已存在的成员被忽略）。</div>
+          <div class="ret">返回：<b>新增的成员数量</b>。</div>
+          <div class="example">SADD tags redis java go
+<span class="out">(integer) 3</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SMEMBERS</span><span class="syntax">SMEMBERS key</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回集合中所有成员（无序）。</div>
+          <div class="ret">返回：<b>成员列表</b>。</div>
+          <div class="example">SMEMBERS tags
+<span class="out">1) "java"  2) "go"  3) "redis"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SREM</span><span class="syntax">SREM key member [member ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">移除集合中一个或多个成员。</div>
+          <div class="ret">返回：<b>被移除的成员数量</b>。</div>
+          <div class="example">SREM tags java
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SISMEMBER</span><span class="syntax">SISMEMBER key member</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">判断 member 是否是集合成员。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example">SISMEMBER tags redis
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SMISMEMBER</span><span class="syntax">SMISMEMBER key member [member ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">批量判断多个成员是否在集合中（Redis 6.2+）。</div>
+          <div class="ret">返回：<b>每个成员对应 1/0 的列表</b>。</div>
+          <div class="example">SMISMEMBER tags redis java
+<span class="out">1) (integer) 1  2) (integer) 0</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SCARD</span><span class="syntax">SCARD key</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回集合中成员数量。</div>
+          <div class="ret">返回：<b>成员数量</b>。</div>
+          <div class="example">SCARD tags
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SPOP</span><span class="syntax">SPOP key [count]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">随机移除并返回集合中一个或多个成员（可用于抽奖）。</div>
+          <div class="ret">返回：<b>被移除的成员</b>；集合为空返回 nil。</div>
+          <div class="example">SPOP lottery
+<span class="out">"winner_001"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SRANDMEMBER</span><span class="syntax">SRANDMEMBER key [count]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">随机返回集合中的一个或多个成员（不移除）。count 为负数时允许返回重复元素。</div>
+          <div class="ret">返回：<b>成员（或成员列表）</b>。</div>
+          <div class="example">SRANDMEMBER tags
+<span class="out">"redis"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SMOVE</span><span class="syntax">SMOVE source destination member</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将 member 从 source 集合移动到 destination 集合（原子）。</div>
+          <div class="ret">返回：<b>1 / 0</b>。</div>
+          <div class="example">SMOVE setA setB "item1"
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SINTER</span><span class="syntax">SINTER key [key ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回多个集合的交集（共同成员，如共同关注）。</div>
+          <div class="ret">返回：<b>交集成员列表</b>。</div>
+          <div class="example">SINTER user1:follow user2:follow
+<span class="out">1) "common_friend"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SUNION</span><span class="syntax">SUNION key [key ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回多个集合的并集。</div>
+          <div class="ret">返回：<b>并集成员列表</b>。</div>
+          <div class="example">SUNION setA setB
+<span class="out">1) "a"  2) "b"  3) "c"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SDIFF</span><span class="syntax">SDIFF key [key ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回第一个集合相对于其它集合的差集（只属于第一个集合的成员）。</div>
+          <div class="ret">返回：<b>差集成员列表</b>。</div>
+          <div class="example">SDIFF setA setB
+<span class="out">1) "only_in_A"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SINTERSTORE</span><span class="syntax">SINTERSTORE dest key [key ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">计算交集并将结果存储到 dest 集合（不返回结果）。</div>
+          <div class="ret">返回：<b>结果集合的成员数量</b>。</div>
+          <div class="example">SINTERSTORE common user1 user2
+<span class="out">(integer) 3</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SUNIONSTORE</span><span class="syntax">SUNIONSTORE dest key [key ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">计算并集并将结果存储到 dest。</div>
+          <div class="ret">返回：<b>结果成员数量</b>。</div>
+          <div class="example">SUNIONSTORE all setA setB
+<span class="out">(integer) 5</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SDIFFSTORE</span><span class="syntax">SDIFFSTORE dest key [key ...]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">计算差集并将结果存储到 dest。</div>
+          <div class="ret">返回：<b>结果成员数量</b>。</div>
+          <div class="example">SDIFFSTORE diff setA setB
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SSCAN</span><span class="syntax">SSCAN key cursor [MATCH pattern] [COUNT count]</span><span class="tag set">Set</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">迭代遍历集合成员（游标式）。</div>
+          <div class="ret">返回：<b>下一游标 + 成员列表</b>。</div>
+          <div class="example">SSCAN tags 0 MATCH *a*
+<span class="out">1) "0"  2) 1) "java"</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Sorted Set ============ -->
+    <section id="zset">
+      <h2><span class="bar" style="background:var(--zset)"></span>Sorted Set 有序集合</h2>
+      <div class="type-intro">
+        <b>Sorted Set（ZSet）</b> 是带分数的有序集合，成员唯一，按 score 从小到大排序，
+        score 相同按字典序。适合排行榜、优先级队列、延迟队列等场景。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZADD</span><span class="syntax">ZADD key [NX|XX] [GT|LT] [CH] [INCR] score member [score member ...]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">向有序集合添加成员及分数。NX 仅新增，XX 仅更新，GT/LT 条件更新，INCR 累加分数。</div>
+          <div class="ret">返回：<b>新增成员数量</b>（加 CH 返回变更数；加 INCR 返回新分数）。</div>
+          <div class="example">ZADD rank 95 "tom" 88 "jerry" 100 "alice"
+<span class="out">(integer) 3</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZSCORE</span><span class="syntax">ZSCORE key member</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回成员的分数。</div>
+          <div class="ret">返回：<b>分数（字符串）</b>；成员不存在返回 nil。</div>
+          <div class="example">ZSCORE rank tom
+<span class="out">"95"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZINCRBY</span><span class="syntax">ZINCRBY key increment member</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">将成员的分数增加指定值（成员不存在则新增）。常用于排行榜加分。</div>
+          <div class="ret">返回：<b>新分数</b>。</div>
+          <div class="example">ZINCRBY rank 5 tom
+<span class="out">"100"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZREM</span><span class="syntax">ZREM key member [member ...]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">移除一个或多个成员。</div>
+          <div class="ret">返回：<b>被移除成员数量</b>。</div>
+          <div class="example">ZREM rank jerry
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZCARD</span><span class="syntax">ZCARD key</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回有序集合的成员数量。</div>
+          <div class="ret">返回：<b>成员数量</b>。</div>
+          <div class="example">ZCARD rank
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZCOUNT</span><span class="syntax">ZCOUNT key min max</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回分数在 [min, max] 区间内的成员数量。可用 ( 表示开区间，-inf/+inf 表示无穷。</div>
+          <div class="ret">返回：<b>成员数量</b>。</div>
+          <div class="example">ZCOUNT rank 90 100
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZRANGE</span><span class="syntax">ZRANGE key start stop [WITHSCORES] [REV] [BYSCORE|BYLEX]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回指定下标范围内的成员（Redis 6.2 起支持 REV 倒序、BYSCORE 按分数、BYLEX 按字典）。</div>
+          <div class="ret">返回：<b>成员列表</b>（加 WITHSCORES 返回成员+分数）。</div>
+          <div class="example">ZRANGE rank 0 -1 WITHSCORES
+<span class="out">1) "jerry"  2) "88"  3) "tom"  4) "95"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZREVRANGE</span><span class="syntax">ZREVRANGE key start stop [WITHSCORES]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">按分数从高到低返回指定下标范围的成员（旧版，已并入 ZRANGE REV）。</div>
+          <div class="ret">返回：<b>成员列表</b>。</div>
+          <div class="example">ZREVRANGE rank 0 2 WITHSCORES
+<span class="out">1) "alice"  2) "100"  3) "tom"  4) "95"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZRANGEBYSCORE</span><span class="syntax">ZRANGEBYSCORE key min max [WITHSCORES] [LIMIT offset count]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回分数在 [min, max] 区间的成员，按分数升序。</div>
+          <div class="ret">返回：<b>成员列表</b>。</div>
+          <div class="example">ZRANGEBYSCORE rank 80 95
+<span class="out">1) "jerry"  2) "tom"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZREVRANGEBYSCORE</span><span class="syntax">ZREVRANGEBYSCORE key max min [WITHSCORES] [LIMIT offset count]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回分数区间内的成员，按分数降序（注意参数是 max min）。</div>
+          <div class="ret">返回：<b>成员列表</b>。</div>
+          <div class="example">ZREVRANGEBYSCORE rank 100 80
+<span class="out">1) "alice"  2) "tom"  3) "jerry"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZRANK</span><span class="syntax">ZRANK key member</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回成员按分数升序的排名（从 0 开始）。</div>
+          <div class="ret">返回：<b>排名</b>；成员不存在返回 nil。</div>
+          <div class="example">ZRANK rank tom
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZREVRANK</span><span class="syntax">ZREVRANK key member</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回成员按分数降序的排名（从 0 开始，即第几名）。</div>
+          <div class="ret">返回：<b>排名</b>。</div>
+          <div class="example">ZREVRANK rank alice
+<span class="out">(integer) 0</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZPOPMIN</span><span class="syntax">ZPOPMIN key [count]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">弹出分数最低的一个或多个成员。</div>
+          <div class="ret">返回：<b>成员+分数列表</b>。</div>
+          <div class="example">ZPOPMIN rank 1
+<span class="out">1) "jerry"  2) "88"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZPOPMAX</span><span class="syntax">ZPOPMAX key [count]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">弹出分数最高的一个或多个成员。</div>
+          <div class="ret">返回：<b>成员+分数列表</b>。</div>
+          <div class="example">ZPOPMAX rank 1
+<span class="out">1) "alice"  2) "100"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZREMRANGEBYRANK</span><span class="syntax">ZREMRANGEBYRANK key start stop</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">删除指定排名范围内的成员（可用于只保留 Top N）。</div>
+          <div class="ret">返回：<b>被删除成员数量</b>。</div>
+          <div class="example"><span class="cmt"># 只保留前 100 名</span>
+ZREMRANGEBYRANK rank 100 -1</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZREMRANGEBYSCORE</span><span class="syntax">ZREMRANGEBYSCORE key min max</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">删除指定分数范围内的成员。</div>
+          <div class="ret">返回：<b>被删除成员数量</b>。</div>
+          <div class="example">ZREMRANGEBYSCORE rank 0 60
+<span class="out">(integer) 3</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZINTERSTORE</span><span class="syntax">ZINTERSTORE dest numkeys key [key ...] [WEIGHTS ...] [AGGREGATE SUM|MIN|MAX]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">计算多个有序集合的交集并存储，可指定权重和聚合方式（分数相加/取最值）。</div>
+          <div class="ret">返回：<b>结果成员数量</b>。</div>
+          <div class="example">ZINTERSTORE out 2 z1 z2 WEIGHTS 2 1 AGGREGATE SUM
+<span class="out">(integer) 5</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZUNIONSTORE</span><span class="syntax">ZUNIONSTORE dest numkeys key [key ...] [WEIGHTS ...] [AGGREGATE SUM|MIN|MAX]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">计算多个有序集合的并集并存储。</div>
+          <div class="ret">返回：<b>结果成员数量</b>。</div>
+          <div class="example">ZUNIONSTORE out 2 z1 z2
+<span class="out">(integer) 10</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZRANGEBYLEX</span><span class="syntax">ZRANGEBYLEX key min max</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">按字典序返回成员（所有成员分数须相同）。- 表示最小，+ 表示最大，[ 闭区间 ( 开区间。</div>
+          <div class="ret">返回：<b>成员列表</b>。</div>
+          <div class="example">ZRANGEBYLEX dict - +
+<span class="out">1) "apple"  2) "banana"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZLEXCOUNT</span><span class="syntax">ZLEXCOUNT key min max</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回字典序区间内的成员数量。</div>
+          <div class="ret">返回：<b>成员数量</b>。</div>
+          <div class="example">ZLEXCOUNT dict [a [f
+<span class="out">(integer) 3</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">ZSCAN</span><span class="syntax">ZSCAN key cursor [MATCH pattern] [COUNT count]</span><span class="tag zset">ZSet</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">迭代遍历有序集合成员（游标式）。</div>
+          <div class="ret">返回：<b>下一游标 + 成员+分数列表</b>。</div>
+          <div class="example">ZSCAN rank 0
+<span class="out">1) "0"  2) 1) "tom"  2) "95"</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Stream ============ -->
+    <section id="stream">
+      <h2><span class="bar" style="background:var(--stream)"></span>Stream 流</h2>
+      <div class="type-intro">
+        <b>Stream</b> 是 Redis 5.0 引入的日志型数据结构，类似只追加的消息队列，
+        支持消费者组、消息确认、按 ID 范围读取，是 MQ 的轻量替代方案。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XADD</span><span class="syntax">XADD key [NOMKSTREAM] [MAXLEN|MINID [=|~] limit] [*|id] field value [field value ...]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">向流追加一条消息。id 用 * 自动生成（格式 时间戳-序号），MAXLEN 限制流长度。</div>
+          <div class="ret">返回：<b>消息 ID</b>。</div>
+          <div class="example">XADD mystream * user "tom" action "login"
+<span class="out">"1630000000000-0"</span>
+<span class="cmt"># 限制流最大长度 1000 条</span>
+XADD mystream MAXLEN ~ 1000 * f1 v1</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XLEN</span><span class="syntax">XLEN key</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回流中的消息数量。</div>
+          <div class="ret">返回：<b>消息数量</b>。</div>
+          <div class="example">XLEN mystream
+<span class="out">(integer) 3</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XRANGE</span><span class="syntax">XRANGE key start end [COUNT count]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">按 ID 升序返回消息。- 表示最小 ID，+ 表示最大 ID。</div>
+          <div class="ret">返回：<b>消息列表（ID + 字段）</b>。</div>
+          <div class="example">XRANGE mystream - +
+<span class="out">1) 1) "1630000000000-0"  2) 1) "user"  2) "tom"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XREVRANGE</span><span class="syntax">XREVRANGE key end start [COUNT count]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">按 ID 降序返回消息（参数是 end start）。</div>
+          <div class="ret">返回：<b>消息列表</b>。</div>
+          <div class="example">XREVRANGE mystream + -
+<span class="out">1) 1) "1630000000000-1"  2) 1) "user"  2) "jerry"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XREAD</span><span class="syntax">XREAD [COUNT count] [BLOCK ms] STREAMS key [key ...] id [id ...]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">从指定 ID 之后读取消息。id 用 $ 表示只读新消息，BLOCK 阻塞等待新消息。</div>
+          <div class="ret">返回：<b>流 + 消息列表</b>；超时返回 nil。</div>
+          <div class="example">XREAD COUNT 2 STREAMS mystream 0
+XREAD BLOCK 5000 STREAMS mystream $</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XDEL</span><span class="syntax">XDEL key id [id ...]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">删除流中指定 ID 的消息。</div>
+          <div class="ret">返回：<b>被删除数量</b>。</div>
+          <div class="example">XDEL mystream 1630000000000-0
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XTRIM</span><span class="syntax">XTRIM key MAXLEN|MINID [=|~] limit</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">裁剪流，只保留指定长度或 ID 之后的消息。</div>
+          <div class="ret">返回：<b>被删除的消息数量</b>。</div>
+          <div class="example">XTRIM mystream MAXLEN 1000
+<span class="out">(integer) 20</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XGROUP CREATE</span><span class="syntax">XGROUP CREATE key groupname id|$ [MKSTREAM]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">创建消费者组。id 用 $ 表示从最新消息开始，0 表示从最早开始。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">XGROUP CREATE mystream group1 $
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XREADGROUP</span><span class="syntax">XREADGROUP GROUP group consumer [COUNT count] [BLOCK ms] [NOACK] STREAMS key [key ...] id [id ...]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">消费者组读取消息。id 用 &gt; 表示读取从未投递过的新消息。</div>
+          <div class="ret">返回：<b>流 + 消息列表</b>。</div>
+          <div class="example">XREADGROUP GROUP group1 consumer1 COUNT 1 STREAMS mystream &gt;</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XACK</span><span class="syntax">XACK key group id [id ...]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">确认消息已处理，将其从 pending 列表移除。</div>
+          <div class="ret">返回：<b>确认的消息数量</b>。</div>
+          <div class="example">XACK mystream group1 1630000000000-0
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XPENDING</span><span class="syntax">XPENDING key group [[IDLE ms] start end count [consumer]]</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">查看消费者组的待处理（未确认）消息。</div>
+          <div class="ret">返回：<b>待处理消息数量及详情</b>。</div>
+          <div class="example">XPENDING mystream group1
+<span class="out">1) (integer) 2  2) "min-id"  3) "max-id"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">XINFO</span><span class="syntax">XINFO STREAM key | GROUPS key | CONSUMERS key group</span><span class="tag stream">Stream</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">查看流的内部信息（长度、最后 ID、消费者组、消费者）。</div>
+          <div class="ret">返回：<b>信息键值对</b>。</div>
+          <div class="example">XINFO STREAM mystream
+XINFO GROUPS mystream</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Bitmap ============ -->
+    <section id="bitmap">
+      <h2><span class="bar" style="background:var(--bitmap)"></span>Bitmap 位图</h2>
+      <div class="type-intro">
+        <b>Bitmap</b> 不是独立类型，而是 String 的位操作视图，用二进制位存储信息，
+        极大节省内存。适合用户签到、在线状态、布隆过滤等场景。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SETBIT</span><span class="syntax">SETBIT key offset value</span><span class="tag str">Bitmap</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">设置指定偏移量（offset）的位值为 0 或 1。</div>
+          <div class="ret">返回：<b>该位原来的值</b>。</div>
+          <div class="example"><span class="cmt"># 用户 100 在第 3 天签到</span>
+SETBIT sign:2024:01 3 1
+<span class="out">(integer) 0</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GETBIT</span><span class="syntax">GETBIT key offset</span><span class="tag str">Bitmap</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">获取指定偏移量的位值。</div>
+          <div class="ret">返回：<b>0 或 1</b>。</div>
+          <div class="example">GETBIT sign:2024:01 3
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">BITCOUNT</span><span class="syntax">BITCOUNT key [start end [BYTE|BIT]]</span><span class="tag str">Bitmap</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">统计值为 1 的位数量（如签到天数）。</div>
+          <div class="ret">返回：<b>为 1 的位数</b>。</div>
+          <div class="example">BITCOUNT sign:2024:01
+<span class="out">(integer) 15</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">BITPOS</span><span class="syntax">BITPOS key bit [start [end [BYTE|BIT]]]</span><span class="tag str">Bitmap</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回第一个值为指定 bit（0/1）的位置。</div>
+          <div class="ret">返回：<b>位置索引</b>；不存在返回 -1。</div>
+          <div class="example">BITPOS sign:2024:01 1
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">BITOP</span><span class="syntax">BITOP AND|OR|XOR|NOT destkey key [key ...]</span><span class="tag str">Bitmap</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">对多个位图做位运算（与/或/异或/非），结果存到 destkey。</div>
+          <div class="ret">返回：<b>结果的长度（字节）</b>。</div>
+          <div class="example"><span class="cmt"># 两用户共同签到天数</span>
+BITOP AND common sign:u1 sign:u2
+<span class="out">(integer) 4</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">BITFIELD</span><span class="syntax">BITFIELD key [GET type offset] [SET type offset value] [INCRBY type offset inc]</span><span class="tag str">Bitmap</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">对位域进行多子命令操作，type 如 u8（无符号 8 位）、i16（有符号 16 位）。</div>
+          <div class="ret">返回：<b>各子命令的结果列表</b>。</div>
+          <div class="example">BITFIELD mykey INCRBY u8 0 1 GET u8 0
+<span class="out">1) (integer) 1  2) (integer) 1</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Geo ============ -->
+    <section id="geo">
+      <h2><span class="bar" style="background:var(--geo)"></span>Geospatial 地理位置</h2>
+      <div class="type-intro">
+        <b>Geo</b> 基于 Sorted Set 实现，用于存储经纬度坐标并计算距离、范围查询。
+        适合附近的人、附近门店等 LBS 场景。经纬度范围：经度 -180~180，纬度 -85.05112878~85.05112878。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GEOADD</span><span class="syntax">GEOADD key [NX|XX] [CH] longitude latitude member [longitude latitude member ...]</span><span class="tag geo">Geo</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">添加一个或多个地理坐标成员（先经度后纬度）。</div>
+          <div class="ret">返回：<b>新增成员数量</b>。</div>
+          <div class="example">GEOADD cities 116.40 39.90 beijing 121.47 31.23 shanghai
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GEOPOS</span><span class="syntax">GEOPOS key member [member ...]</span><span class="tag geo">Geo</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回成员的经纬度坐标。</div>
+          <div class="ret">返回：<b>[经度, 纬度] 列表</b>。</div>
+          <div class="example">GEOPOS cities beijing
+<span class="out">1) 1) "116.40..."  2) "39.90..."</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GEODIST</span><span class="syntax">GEODIST key member1 member2 [m|km|ft|mi]</span><span class="tag geo">Geo</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">计算两成员之间的距离，单位默认米（m），可选 km/ft/mi。</div>
+          <div class="ret">返回：<b>距离</b>。</div>
+          <div class="example">GEODIST cities beijing shanghai km
+<span class="out">"1067.5978"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GEOSEARCH</span><span class="syntax">GEOSEARCH key FROMMEMBER member|FROMLONLAT lon lat BYRADIUS r unit|BYBOX w h unit [ASC|DESC] [COUNT n]</span><span class="tag geo">Geo</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">按半径或矩形范围搜索成员（Redis 6.2+）。</div>
+          <div class="ret">返回：<b>匹配的成员列表</b>。</div>
+          <div class="example">GEOSEARCH cities FROMLONLAT 116 39 BYRADIUS 200 km
+<span class="out">1) "beijing"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GEORADIUS</span><span class="syntax">GEORADIUS key lon lat radius m|km|ft|mi [WITHCOORD] [WITHDIST] [COUNT n]</span><span class="tag geo">Geo</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">以给定经纬度为中心，搜索半径内的成员（旧版，建议用 GEOSEARCH）。</div>
+          <div class="ret">返回：<b>成员列表</b>（可选坐标/距离）。</div>
+          <div class="example">GEORADIUS cities 116 39 100 km WITHDIST
+<span class="out">1) 1) "beijing"  2) "0.0000"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GEORADIUSBYMEMBER</span><span class="syntax">GEORADIUSBYMEMBER key member radius unit [WITHCOORD] [WITHDIST]</span><span class="tag geo">Geo</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">以成员位置为中心，搜索半径内的其它成员。</div>
+          <div class="ret">返回：<b>成员列表</b>。</div>
+          <div class="example">GEORADIUSBYMEMBER cities beijing 500 km
+<span class="out">1) "beijing"  2) "shanghai"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">GEOHASH</span><span class="syntax">GEOHASH key member [member ...]</span><span class="tag geo">Geo</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回成员的 Geohash 字符串（可用于计算距离前缀匹配）。</div>
+          <div class="ret">返回：<b>Geohash 列表</b>。</div>
+          <div class="example">GEOHASH cities beijing
+<span class="out">1) "wx4g0b..."</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ HyperLogLog ============ -->
+    <section id="hll">
+      <h2><span class="bar" style="background:var(--hll)"></span>HyperLogLog</h2>
+      <div class="type-intro">
+        <b>HyperLogLog</b> 是一种基数统计的算法，用极小内存（约 12KB）估算不重复元素数量，
+        标准误差约 0.81%。适合 UV 统计、海量去重计数等对精度要求不高的场景。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PFADD</span><span class="syntax">PFADD key element [element ...]</span><span class="tag hll">HyperLogLog</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">向 HyperLogLog 添加元素。</div>
+          <div class="ret">返回：<b>1</b> 基数发生变化；<b>0</b> 无变化。</div>
+          <div class="example">PFADD uv:2024:01 user1 user2 user3
+<span class="out">(integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PFCOUNT</span><span class="syntax">PFCOUNT key [key ...]</span><span class="tag hll">HyperLogLog</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回估算的基数（不重复元素数量）。多个 key 时返回合并后的基数。</div>
+          <div class="ret">返回：<b>估算基数</b>。</div>
+          <div class="example">PFCOUNT uv:2024:01
+<span class="out">(integer) 3</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PFMERGE</span><span class="syntax">PFMERGE destkey sourcekey [sourcekey ...]</span><span class="tag hll">HyperLogLog</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">合并多个 HyperLogLog 到目标键。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">PFMERGE uv:total uv:01 uv:02 uv:03
+<span class="out">OK</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 发布订阅 ============ -->
+    <section id="pubsub">
+      <h2><span class="bar" style="background:var(--complex)"></span>发布订阅 Pub/Sub</h2>
+      <div class="type-intro">
+        <b>发布订阅</b> 是消息通信模式：发布者向频道发消息，订阅该频道的所有订阅者都能收到。
+        注意：消息不持久化，订阅者离线会错过消息。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SUBSCRIBE</span><span class="syntax">SUBSCRIBE channel [channel ...]</span><span class="tag complex">Pub/Sub</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">订阅一个或多个频道（进入订阅模式，持续接收消息）。</div>
+          <div class="ret">返回：<b>订阅确认信息</b>，之后持续接收 publish 的消息。</div>
+          <div class="example">SUBSCRIBE news.tech news.sport</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PSUBSCRIBE</span><span class="syntax">PSUBSCRIBE pattern [pattern ...]</span><span class="tag complex">Pub/Sub</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">按模式订阅（支持通配符，如 news.*）。</div>
+          <div class="ret">返回：<b>订阅确认信息</b>。</div>
+          <div class="example">PSUBSCRIBE news.*</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PUBLISH</span><span class="syntax">PUBLISH channel message</span><span class="tag complex">Pub/Sub</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">向频道发布一条消息。</div>
+          <div class="ret">返回：<b>收到消息的订阅者数量</b>。</div>
+          <div class="example">PUBLISH news.tech "Redis 8.0 发布"
+<span class="out">(integer) 2</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">UNSUBSCRIBE</span><span class="syntax">UNSUBSCRIBE [channel ...]</span><span class="tag complex">Pub/Sub</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">退订频道（不带参数退订所有）。</div>
+          <div class="ret">返回：<b>退订确认信息</b>。</div>
+          <div class="example">UNSUBSCRIBE news.tech</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PUBSUB</span><span class="syntax">PUBSUB CHANNELS|NUMSUB|NUMPAT</span><span class="tag complex">Pub/Sub</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">查看当前频道状态：CHANNELS 活跃频道、NUMSUB 频道订阅数、NUMPAT 模式订阅数。</div>
+          <div class="ret">返回：<b>对应信息</b>。</div>
+          <div class="example">PUBSUB CHANNELS
+<span class="out">1) "news.tech"</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 事务 ============ -->
+    <section id="tx">
+      <h2><span class="bar" style="background:var(--complex)"></span>事务 Transaction</h2>
+      <div class="type-intro">
+        <b>Redis 事务</b> 将多个命令打包，按顺序一次性、原子地执行。
+        注意：Redis 事务不支持回滚，命令入队时出错会取消执行，运行时出错只影响该命令。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">MULTI</span><span class="syntax">MULTI</span><span class="tag complex">事务</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">标记事务开始，之后的命令进入队列（返回 QUEUED）。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">MULTI
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">EXEC</span><span class="syntax">EXEC</span><span class="tag complex">事务</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">执行事务队列中的所有命令。</div>
+          <div class="ret">返回：<b>每个命令的结果列表</b>。</div>
+          <div class="example">EXEC
+<span class="out">1) "OK"  2) (integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">DISCARD</span><span class="syntax">DISCARD</span><span class="tag complex">事务</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">取消事务，清空已入队的命令。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">DISCARD
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">WATCH</span><span class="syntax">WATCH key [key ...]</span><span class="tag complex">事务</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">监视键，若事务执行前该键被其它客户端修改，则 EXEC 失败（乐观锁）。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">WATCH balance:1001
+MULTI
+DECRBY balance:1001 50
+EXEC</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">UNWATCH</span><span class="syntax">UNWATCH</span><span class="tag complex">事务</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">取消对所有键的监视。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">UNWATCH
+<span class="out">OK</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Lua 脚本 ============ -->
+    <section id="script">
+      <h2><span class="bar" style="background:var(--complex)"></span>Lua 脚本</h2>
+      <div class="type-intro">
+        <b>Lua 脚本</b> 可以在服务器端原子执行多个命令，减少网络开销并保证原子性。
+        常用于分布式锁释放、限流、复杂业务逻辑。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">EVAL</span><span class="syntax">EVAL script numkeys key [key ...] arg [arg ...]</span><span class="tag complex">脚本</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">执行 Lua 脚本。numkeys 指定键数量，后续为键和参数（脚本内用 KEYS[] 和 ARGV[] 访问）。</div>
+          <div class="ret">返回：<b>脚本返回值</b>。</div>
+          <div class="example"><span class="cmt"># 返回 ARGV[1]，KEYS[1] 的值的脚本</span>
+EVAL "return {KEYS[1], ARGV[1]}" 1 mykey hello
+<span class="out">1) "mykey"  2) "hello"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">EVALSHA</span><span class="syntax">EVALSHA sha1 numkeys key [key ...] arg [arg ...]</span><span class="tag complex">脚本</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">通过 SHA1 摘要执行已缓存的脚本（减少传输，需先用 SCRIPT LOAD 缓存）。</div>
+          <div class="ret">返回：<b>脚本返回值</b>。</div>
+          <div class="example">EVALSHA 6b1bf486c81ceb7edf3c093f4c48582e38c0e791 1 key arg</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SCRIPT LOAD</span><span class="syntax">SCRIPT LOAD script</span><span class="tag complex">脚本</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">加载脚本到缓存，返回其 SHA1 摘要（不执行）。</div>
+          <div class="ret">返回：<b>SHA1 摘要</b>。</div>
+          <div class="example">SCRIPT LOAD "return 1"
+<span class="out">"e0e1f9f6e4c5..."</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SCRIPT EXISTS</span><span class="syntax">SCRIPT EXISTS sha1 [sha1 ...]</span><span class="tag complex">脚本</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">判断脚本是否已被缓存。</div>
+          <div class="ret">返回：<b>每个 sha1 对应 1/0 的列表</b>。</div>
+          <div class="example">SCRIPT EXISTS e0e1f9f6e4c5...
+<span class="out">1) (integer) 1</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SCRIPT FLUSH</span><span class="syntax">SCRIPT FLUSH [ASYNC|SYNC]</span><span class="tag complex">脚本</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">清空所有缓存的脚本。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">SCRIPT FLUSH
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SCRIPT KILL</span><span class="syntax">SCRIPT KILL</span><span class="tag complex">脚本</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">终止正在运行的脚本（仅当脚本没有执行过写命令时才可终止）。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">SCRIPT KILL
+<span class="out">OK</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 服务器管理 ============ -->
+    <section id="server">
+      <h2><span class="bar" style="background:var(--complex)"></span>服务器 / 数据库管理</h2>
+      <div class="type-intro">
+        服务器级命令用于查看运行状态、管理数据库、连接和配置等。
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">INFO</span><span class="syntax">INFO [section]</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回服务器信息。section 可选：server/clients/memory/stats/replication/cpu 等。</div>
+          <div class="ret">返回：<b>信息文本</b>。</div>
+          <div class="example">INFO memory
+<span class="out"># Memory
+used_memory:1048576
+...</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">DBSIZE</span><span class="syntax">DBSIZE</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回当前数据库的键数量。</div>
+          <div class="ret">返回：<b>键数量</b>。</div>
+          <div class="example">DBSIZE
+<span class="out">(integer) 128</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SELECT</span><span class="syntax">SELECT index</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">切换到指定数据库（0~15）。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">SELECT 1
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">FLUSHDB</span><span class="syntax">FLUSHDB [ASYNC|SYNC]</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">清空当前数据库的所有键。⚠️ 危险操作。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">FLUSHDB
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">FLUSHALL</span><span class="syntax">FLUSHALL [ASYNC|SYNC]</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">清空所有数据库的所有键。⚠️ 极度危险操作。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">FLUSHALL
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">CONFIG GET / SET</span><span class="syntax">CONFIG GET parameter | CONFIG SET parameter value</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">读取/修改运行时的配置参数（如 maxmemory、timeout）。</div>
+          <div class="ret">返回：<b>参数-值列表 / OK</b>。</div>
+          <div class="example">CONFIG GET maxmemory
+CONFIG SET maxmemory 1gb
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">PING</span><span class="syntax">PING [message]</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">测试连接是否存活，服务器返回 PONG（或自定义 message）。</div>
+          <div class="ret">返回：<b>PONG</b>。</div>
+          <div class="example">PING
+<span class="out">PONG</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">AUTH</span><span class="syntax">AUTH [username] password</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">认证登录（设置了 requirepass 后需要）。</div>
+          <div class="ret">返回：<b>OK</b>。</div>
+          <div class="example">AUTH mypassword
+<span class="out">OK</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">CLIENT LIST</span><span class="syntax">CLIENT LIST | CLIENT KILL | CLIENT SETNAME | CLIENT GETNAME</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">查看/管理客户端连接列表、关闭连接、设置连接名。</div>
+          <div class="ret">返回：<b>对应信息</b>。</div>
+          <div class="example">CLIENT LIST
+<span class="out">id=3 addr=... name= ...</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SHUTDOWN</span><span class="syntax">SHUTDOWN [NOSAVE|SAVE]</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">关闭 Redis 服务器，可选是否保存数据。</div>
+          <div class="ret">返回：<b>无（连接关闭）</b>。</div>
+          <div class="example">SHUTDOWN SAVE</div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">SAVE / BGSAVE</span><span class="syntax">SAVE | BGSAVE</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">触发 RDB 持久化。SAVE 同步阻塞，BGSAVE 后台异步。</div>
+          <div class="ret">返回：<b>OK / Background saving started</b>。</div>
+          <div class="example">BGSAVE
+<span class="out">Background saving started</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">TIME</span><span class="syntax">TIME</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">返回当前服务器时间（Unix 秒 + 微秒）。</div>
+          <div class="ret">返回：<b>[秒, 微秒]</b>。</div>
+          <div class="example">TIME
+<span class="out">1) "1735660799"  2) "123456"</span></div>
+        </div>
+      </div>
+
+      <div class="cmd">
+        <div class="cmd-head"><span class="name">MONITOR</span><span class="syntax">MONITOR</span><span class="tag gen">服务器</span></div>
+        <div class="cmd-body">
+          <div class="desc-line">实时打印服务器收到的所有命令（调试用，会降低性能）。</div>
+          <div class="ret">返回：<b>持续的命令流</b>。</div>
+          <div class="example">MONITOR
+<span class="out">+1735660799.123 [0 127.0.0.1:1] "SET" "k" "v"</span></div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      本手册整理自 Redis 官方命令文档 · 覆盖通用命令、8 大数据类型及事务/脚本/发布订阅/服务器管理 · 仅供参考学习
+    </footer>
+
+  </main>
+</div>
+
+</body>
+</html>

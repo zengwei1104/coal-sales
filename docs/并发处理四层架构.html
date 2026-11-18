@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>并发处理四层架构 —— 完整流程手册</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e4e7ed;
+    --text: #1f2329;
+    --text-sub: #646a73;
+    --l1: #1e7b3c;  --l1-bg: #e6f7ea;  --l1-bd: #a7dfb8;
+    --l2: #a41e11;  --l2-bg: #ffe3e3;  --l2-bd: #f5c2bd;
+    --l3: #8a6500;  --l3-bg: #fff4d6;  --l3-bd: #f0dcae;
+    --l4: #1d5bbf;  --l4-bg: #e3f0ff;  --l4-bd: #b8d0f0;
+    --code-bg: #2b2f36;
+    --code-text: #e6edf3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.7; padding-bottom: 60px;
+  }
+
+  /* 顶部 */
+  header {
+    background: linear-gradient(135deg, #1f2329 0%, #2b2f36 55%, #332725 100%);
+    color: #fff; padding: 44px 24px 36px; text-align: center;
+  }
+  header h1 { font-size: 28px; font-weight: 700; letter-spacing: .5px; }
+  header .sub { margin-top: 10px; color: #c7ccd4; font-size: 14px; }
+  header .meta { margin-top: 16px; display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  header .meta span {
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
+    padding: 5px 14px; border-radius: 20px; font-size: 12px;
+  }
+
+  /* 布局 */
+  .layout { display: flex; max-width: 1340px; margin: 26px auto 0; gap: 20px; padding: 0 20px; }
+  nav.toc {
+    position: sticky; top: 16px; align-self: flex-start;
+    width: 240px; flex-shrink: 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; max-height: calc(100vh - 40px); overflow-y: auto;
+  }
+  nav.toc h3 { font-size: 12px; color: var(--text-sub); margin-bottom: 10px; letter-spacing: .8px; }
+  nav.toc a {
+    display: block; color: var(--text); text-decoration: none; font-size: 13px;
+    padding: 7px 10px; border-radius: 8px; margin-bottom: 2px;
+    border-left: 3px solid transparent;
+  }
+  nav.toc a:hover { background: #f0f2f5; }
+  nav.toc a.g { border-left-color: var(--l1); }
+  nav.toc a.r { border-left-color: var(--l2); }
+  nav.toc a.y { border-left-color: #f2a900; }
+  nav.toc a.b { border-left-color: #2f81f7; }
+  nav.toc a.d { border-left-color: #8b949e; }
+  main { flex: 1; min-width: 0; }
+
+  /* 章节 */
+  section {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 26px; margin-bottom: 20px;
+  }
+  section > h2 {
+    font-size: 19px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px;
+  }
+  section > .lead { font-size: 13.5px; color: var(--text-sub); margin-bottom: 18px; }
+  h3 { font-size: 15.5px; margin: 22px 0 10px; }
+  h4 { font-size: 14px; margin: 16px 0 8px; color: #3a3f45; }
+  p { font-size: 14px; margin-bottom: 12px; color: #3a3f45; }
+  ul, ol { margin: 0 0 12px 22px; font-size: 14px; color: #3a3f45; }
+  li { margin-bottom: 7px; }
+  code.inline {
+    background: #f0f2f5; padding: 2px 6px; border-radius: 5px;
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12.5px; color: #c7254e;
+  }
+
+  /* 层标题徽章 */
+  .layer-tag {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700;
+  }
+  .layer-tag.l1 { background: var(--l1-bg); color: var(--l1); }
+  .layer-tag.l2 { background: var(--l2-bg); color: var(--l2); }
+  .layer-tag.l3 { background: var(--l3-bg); color: var(--l3); }
+  .layer-tag.l4 { background: var(--l4-bg); color: var(--l4); }
+
+  /* 流程步骤 */
+  .flow { margin: 18px 0; }
+  .step {
+    display: flex; gap: 14px; margin-bottom: 0; position: relative;
+  }
+  .step .idx {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff; letter-spacing: -.5px;
+    z-index: 2;
+  }
+  .step .body { flex: 1; padding-bottom: 18px; }
+  .step .st { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .step .sd { font-size: 13px; color: #4a5058; }
+  .step .arrow {
+    position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: #e4e7ed;
+  }
+  .step:last-child .arrow { display: none; }
+  .step:last-child .body { padding-bottom: 0; }
+
+  /* 分支块 */
+  .branch {
+    border-left: 3px solid var(--border); background: #fafbfc;
+    border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 8px 0 8px 0;
+    font-size: 13px;
+  }
+  .branch .cond { font-weight: 700; color: #3a3f45; }
+  .branch .act { color: #5b6b7f; }
+  .branch.yes { border-left-color: var(--l1); }
+  .branch.no { border-left-color: #d62d20; }
+
+  /* 表格 */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 14px 0; }
+  th {
+    background: #f0f2f5; padding: 10px 12px; text-align: left; font-weight: 600;
+    color: var(--text-sub); font-size: 12.5px; border-bottom: 2px solid var(--border);
+  }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: #3a3f45; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafbfc; }
+  td.center, th.center { text-align: center; }
+  .badge {
+    display: inline-block; padding: 2px 9px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.red { background: #ffe3e3; color: var(--l2); }
+  .badge.yellow { background: var(--l3-bg); color: var(--l3); }
+  .badge.blue { background: var(--l4-bg); color: var(--l4); }
+  .badge.green { background: var(--l1-bg); color: var(--l1); }
+  .badge.gray { background: #eef0f2; color: #555b63; }
+
+  /* 代码 */
+  .code-block {
+    background: var(--code-bg); border-radius: 10px; overflow: hidden;
+    margin: 14px 0; border: 1px solid #1a1d21;
+  }
+  .code-head {
+    background: #21252b; padding: 8px 14px; font-size: 11.5px; color: #9aa4b0;
+    display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #1a1d21;
+  }
+  .code-head .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5f56; }
+  .code-head .dot.y { background: #ffbd2e; }
+  .code-head .dot.g { background: #27c93f; }
+  .code-head .fname { margin-left: 6px; }
+  pre {
+    padding: 14px 16px; overflow-x: auto;
+    font-family: "SFMono-Regular", Consolas, "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.75; color: var(--code-text);
+  }
+  .c-cmt { color: #6a8a6a; }
+  .c-key { color: #ff7b72; }
+  .c-str { color: #a5d6ff; }
+  .c-num { color: #79c0ff; }
+  .c-type { color: #ffa657; }
+  .c-fn { color: #d2a8ff; }
+  .c-hl { background: rgba(214,45,32,.22); padding: 0 3px; border-radius: 3px; }
+
+  /* 提示 */
+  .note {
+    border-radius: 10px; padding: 14px 18px; margin: 16px 0; font-size: 13.5px;
+    display: flex; gap: 12px; align-items: flex-start;
+  }
+  .note .ico { font-size: 16px; flex-shrink: 0; line-height: 1.5; }
+  .note.good { background: var(--l1-bg); border-left: 4px solid var(--l1); color: #14562a; }
+  .note.warn { background: var(--l3-bg); border-left: 4px solid #f2a900; color: #6b5100; }
+  .note.danger { background: var(--l2-bg); border-left: 4px solid #d62d20; color: #7a1a12; }
+  .note.info { background: var(--l4-bg); border-left: 4px solid #2f81f7; color: #14407f; }
+  .note b { font-weight: 700; }
+
+  /* 决策树 */
+  .decision {
+    border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: 14px 0;
+  }
+  .decision .q {
+    background: #f0f2f5; padding: 10px 16px; font-size: 13.5px; font-weight: 700;
+    color: #1f2329;
+  }
+  .decision .opts { padding: 6px 0; }
+  .decision .opt {
+    display: flex; align-items: flex-start; gap: 10px; padding: 9px 16px;
+    font-size: 13px; border-bottom: 1px solid #f5f6f8;
+  }
+  .decision .opt:last-child { border-bottom: none; }
+  .decision .opt .k {
+    font-weight: 700; flex-shrink: 0; min-width: 130px; color: #3a3f45;
+  }
+  .decision .opt .v { color: #5b6b7f; }
+
+  /* 检查清单 */
+  .checklist { margin: 14px 0; }
+  .check-item {
+    display: flex; gap: 12px; padding: 11px 14px; border-radius: 8px;
+    background: #fafbfc; border: 1px solid var(--border); margin-bottom: 8px;
+    font-size: 13px; align-items: flex-start;
+  }
+  .check-item .box {
+    width: 18px; height: 18px; border: 2px solid #c7ccd4; border-radius: 4px;
+    flex-shrink: 0; margin-top: 1px;
+  }
+  .check-item .txt { flex: 1; }
+  .check-item .txt b { display: block; margin-bottom: 2px; }
+  .check-item .txt span { color: #6b7280; font-size: 12.5px; }
+
+  /* 总览层次图 */
+  .layers { margin: 18px 0; }
+  .layer-row {
+    display: flex; align-items: stretch; gap: 0; margin-bottom: 10px;
+    border-radius: 10px; overflow: hidden; border: 1px solid var(--border);
+  }
+  .layer-row .no {
+    width: 56px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 700; color: #fff;
+  }
+  .layer-row .info { flex: 1; padding: 12px 16px; }
+  .layer-row .info .t { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
+  .layer-row .info .d { font-size: 12.5px; color: #5b6b7f; }
+  .layer-row .tag { display: flex; align-items: center; padding-right: 16px; }
+
+  .final {
+    background: linear-gradient(135deg, #1f2329, #2b2f36); color: #e6edf3;
+    border-radius: 12px; padding: 26px 28px;
+  }
+  .final h2 { color: #fff; font-size: 18px; margin-bottom: 14px; }
+  .final ul { color: #c7ccd4; font-size: 13.5px; margin-left: 20px; }
+  .final li { margin-bottom: 9px; }
+  .final b { color: #ff9b8f; }
+
+  footer { text-align: center; color: var(--text-sub); font-size: 12px; margin-top: 30px; }
+
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    nav.toc { position: static; width: 100%; max-height: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>并发处理四层架构 · 完整流程手册</h1>
+  <div class="sub">从请求进来到数据落库，每一层该做什么、怎么判断、按什么顺序执行</div>
+  <div class="meta">
+    <span>第 1 层 数据库</span>
+    <span>第 2 层 缓存</span>
+    <span>第 3 层 一致性</span>
+    <span>第 4 层 分布式锁</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <h3>目录</h3>
+    <a href="#overview" class="d">◎ 四层总览与协同</a>
+    <a href="#write" class="d">◎ 写请求完整链路</a>
+    <a href="#read" class="d">◎ 读请求完整链路</a>
+    <a href="#l1" class="g">① 数据库层流程</a>
+    <a href="#l2" class="r">② 缓存层流程</a>
+    <a href="#l3" class="y">③ 一致性流程</a>
+    <a href="#l4" class="b">④ 分布式锁流程</a>
+    <a href="#check" class="d">◎ 落地检查清单</a>
+    <a href="#summary" class="d">◎ 总结</a>
+  </nav>
+
+  <main>
+
+    <!-- ========== 总览 ========== -->
+    <section id="overview">
+      <h2>四层总览：谁防什么</h2>
+      <div class="lead">并发不是「一个」问题，而是四类问题的集合。每层只解决自己那类，互不替代。</div>
+
+      <div class="layers">
+        <div class="layer-row">
+          <div class="no" style="background:var(--l1)">1</div>
+          <div class="info">
+            <div class="t" style="color:var(--l1)">数据库层 —— 防超卖 / 丢失更新</div>
+            <div class="d">同一行数据被并发修改。手段：行锁、条件更新、版本号</div>
+          </div>
+          <div class="tag"><span class="badge green">必须有</span></div>
+        </div>
+        <div class="layer-row">
+          <div class="no" style="background:var(--l2)">2</div>
+          <div class="info">
+            <div class="t" style="color:var(--l2)">缓存层 —— 防穿透 / 击穿 / 雪崩</div>
+            <div class="d">缓存失效瞬间流量打穿到数据库。手段：空值缓存、互斥锁、随机 TTL</div>
+          </div>
+          <div class="tag"><span class="badge red">用了缓存才需要</span></div>
+        </div>
+        <div class="layer-row">
+          <div class="no" style="background:var(--l3)">3</div>
+          <div class="info">
+            <div class="t" style="color:var(--l3)">一致性层 —— 防缓存与数据库不一致</div>
+            <div class="d">双写时序错乱导致脏数据。手段：先更库后删缓存、延迟双删</div>
+          </div>
+          <div class="tag"><span class="badge yellow">用了缓存才需要</span></div>
+        </div>
+        <div class="layer-row">
+          <div class="no" style="background:var(--l4)">4</div>
+          <div class="info">
+            <div class="t" style="color:var(--l4)">分布式锁层 —— 防多实例并发</div>
+            <div class="d">JVM 锁跨机器失效。手段：SET NX EX、Redisson</div>
+          </div>
+          <div class="tag"><span class="badge blue">多机部署才需要</span></div>
+        </div>
+      </div>
+
+      <div class="note info">
+        <span class="ico">💡</span>
+        <div><b>重要：</b>四层是<b>叠加</b>关系，不是替代关系。加了缓存层不代表数据库层可以放松；反之亦然。
+        每一层都假设「上一层可能失效」而独立设防。</div>
+      </div>
+    </section>
+
+    <!-- ========== 写请求链路 ========== -->
+    <section id="write">
+      <h2>写请求完整链路（以扣减库存为例）</h2>
+      <div class="lead">一次「过磅出库」请求，从进来到落库，依次穿过四层防护。</div>
+
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">1</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">参数校验（不进任何锁）</div>
+            <div class="sd">扣减量 &gt; 0、商品 ID 有效、必填项齐全。非法请求在这里就挡掉，减少无谓的锁竞争。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">2</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">获取分布式锁（仅多机部署需要）</div>
+            <div class="sd">
+              <span class="branch yes"><span class="cond">单机部署</span> <span class="act">→ 跳过，直接进第 3 步</span></span>
+              <span class="branch no"><span class="cond">多机部署</span> <span class="act">→ tryLock(3s 等待, 10s 自动释放)，失败返回「系统繁忙」</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">3</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">开启事务，加数据库行锁</div>
+            <div class="sd"><code class="inline">SELECT ... WHERE product_id = ? FOR UPDATE</code> —— 锁住这一行，其他事务排队。此时业务操作进入临界区。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">4</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">执行业务计算</div>
+            <div class="sd">记录变动前数量、计算变动后数量、校验业务规则。这部分要尽量短。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">5</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">条件更新（最后一道防线）</div>
+            <div class="sd"><code class="inline">UPDATE ... SET total_qty = total_qty + ? WHERE product_id = ? AND total_qty + ? &gt;= 0</code><br>影响行数 ≠ 1 → 抛异常回滚。这条 WHERE 保证库存永不为负。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">6</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">写流水记录，提交事务</div>
+            <div class="sd">流水与库存变更必须在同一事务内，一起成功或一起回滚。提交后行锁释放。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l3)">7</div>
+          <div class="arrow" style="background:var(--l3-bd)"></div>
+          <div class="body">
+            <div class="st">事务提交后删除缓存</div>
+            <div class="sd">
+              <span class="branch no"><span class="cond">✗ 错误</span> <span class="act">事务内删缓存 —— 若事务回滚，缓存已被误删</span></span>
+              <span class="branch yes"><span class="cond">✓ 正确</span> <span class="act">用 <code class="inline">@TransactionalEventListener(AFTER_COMMIT)</code> 在提交后删</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">8</div>
+          <div class="body">
+            <div class="st">释放分布式锁（finally 中执行）</div>
+            <div class="sd">用 Lua 脚本「判断是不是自己的锁 + 删除」，保证原子性。用 try-finally 防止异常时锁泄漏。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 读请求链路 ========== -->
+    <section id="read">
+      <h2>读请求完整链路（以查商品详情为例）</h2>
+      <div class="lead">读请求不进数据库事务，主要战场在缓存层。这条链路同时防住了穿透、击穿、雪崩。</div>
+
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">1</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">参数校验 —— 防穿透第 ① 道</div>
+            <div class="sd"><code class="inline">if (id &lt;= 0) throw ...</code> —— 恶意请求常用负数或超大 ID 探测，直接挡在门外。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">2</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">查缓存</div>
+            <div class="sd">
+              <span class="branch yes"><span class="cond">命中正常值</span> <span class="act">→ 反序列化直接返回（路径结束）</span></span>
+              <span class="branch no"><span class="cond">命中空值标记</span> <span class="act">→ 返回 null（防穿透第 ② 道，路径结束）</span></span>
+              <span class="branch"><span class="cond">未命中</span> <span class="act">→ 继续第 3 步</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">3</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">抢互斥锁 —— 防击穿</div>
+            <div class="sd">
+              <span class="branch yes"><span class="cond">抢到锁</span> <span class="act">→ 进第 4 步，只有它去查库</span></span>
+              <span class="branch no"><span class="cond">没抢到</span> <span class="act">→ sleep 50ms 后重试（递归或循环，建议限制重试次数）</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">4</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">双重检查缓存</div>
+            <div class="sd">拿到锁后再查一次 Redis —— 可能在你抢锁的这几毫秒里，别人已经建好了缓存。这一步能省掉一次无谓的查库。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">5</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">查数据库</div>
+            <div class="sd">只有持锁线程执行。普通 SELECT，不加 FOR UPDATE（读不需要锁）。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">6</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">回写缓存</div>
+            <div class="sd">
+              <span class="branch yes"><span class="cond">数据存在</span> <span class="act">→ 写入 JSON，TTL = 1 小时 + 随机 0~300 秒（防雪崩）</span></span>
+              <span class="branch no"><span class="cond">数据不存在</span> <span class="act">→ 写入 <code class="inline">__NULL__</code> 标记，TTL 只给 2 分钟（防穿透第 ③ 道）</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">7</div>
+          <div class="body">
+            <div class="st">finally 释放锁，返回结果</div>
+            <div class="sd">无论成功失败都要删锁，否则锁会一直挂到 TTL 过期，期间所有请求都拿不到锁。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><b>关于「没抢到锁就重试」：</b>递归写法要加最大重试次数（如 3 次），否则极端情况下可能无限递归。
+        更稳的做法是返回「稍后重试」，让客户端自己重发。</div>
+      </div>
+    </section>
+
+    <!-- ========== 第1层 ========== -->
+    <section id="l1">
+      <h2><span class="layer-tag l1">第 1 层</span>数据库层并发控制</h2>
+      <div class="lead">最基础也最不能省的一层。即使没有任何缓存、没有分布式锁，这一层也必须做对。</div>
+
+      <h3>选型决策流程</h3>
+      <div class="decision">
+        <div class="q">Q1：同一行数据的并发写有多高？</div>
+        <div class="opts">
+          <div class="opt"><span class="k">每秒 &lt; 50 次</span><span class="v"><b>用悲观锁 FOR UPDATE</b> —— 简单、绝对安全，不依赖任何外部组件</span></div>
+          <div class="opt"><span class="k">每秒 50~1000 次</span><span class="v"><b>用条件更新 / 乐观锁</b> —— 无锁等待，但冲突时要处理重试</span></div>
+          <div class="opt"><span class="k">每秒 &gt; 1000 次</span><span class="v"><b>必须上 Redis 预扣减</b> —— 数据库扛不住，扣减压到内存</span></div>
+        </div>
+      </div>
+
+      <div class="decision" style="margin-top:10px">
+        <div class="q">Q2：查询条件上有唯一索引吗？</div>
+        <div class="opts">
+          <div class="opt"><span class="k">唯一索引（如 uk_product_id）</span><span class="v"><b>最优</b> —— 精确锁 1 行，并发能力最强</span></div>
+          <div class="opt"><span class="k">普通索引</span><span class="v"><b>可用</b> —— 会带间隙锁，注意相邻行竞争</span></div>
+          <div class="opt"><span class="k">无索引</span><span class="v"><b>禁止</b> —— 会锁全表，必须先加索引</span></div>
+        </div>
+      </div>
+
+      <h3>执行流程：悲观锁 + 条件更新组合</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">StockServiceImpl.java</span></div>
+<pre><span class="c-key">@Override</span>
+<span class="c-key">@Transactional</span>(rollbackFor = Exception.<span class="c-key">class</span>)
+<span class="c-key">public void</span> <span class="c-fn">inbound</span>(<span class="c-type">StockInboundDTO</span> dto, <span class="c-type">LoginUser</span> loginUser) {
+
+    <span class="c-cmt">// ① 参数校验（在加锁前，减少锁竞争）</span>
+    <span class="c-key">if</span> (dto.<span class="c-fn">getChangeQty</span>() == <span class="c-key">null</span>
+            || dto.<span class="c-fn">getChangeQty</span>().<span class="c-fn">compareTo</span>(<span class="c-type">BigDecimal</span>.ZERO) &lt;= <span class="c-num">0</span>) {
+        <span class="c-key">throw new</span> <span class="c-type">BusinessException</span>(<span class="c-str">"入库数量必须大于 0"</span>);
+    }
+
+    <span class="c-cmt">// ② 加行锁（走唯一索引，精确锁 1 行）</span>
+    <span class="c-type">Stock</span> stock = baseMapper.<span class="c-fn">selectByProductIdForUpdate</span>(dto.<span class="c-fn">getProductId</span>());
+
+    <span class="c-cmt">// ③ 业务计算</span>
+    <span class="c-type">BigDecimal</span> beforeQty = stock.<span class="c-fn">getTotalQty</span>();
+    <span class="c-type">BigDecimal</span> afterQty  = beforeQty.<span class="c-fn">add</span>(dto.<span class="c-fn">getChangeQty</span>());
+
+    <span class="c-cmt">// ④ 条件更新（兜底，保证不会变成负数）</span>
+    <span class="c-key">int</span> rows = baseMapper.<span class="c-fn">changeStockQty</span>(
+            dto.<span class="c-fn">getProductId</span>(), dto.<span class="c-fn">getChangeQty</span>());
+    <span class="c-key">if</span> (rows != <span class="c-num">1</span>) {
+        <span class="c-key">throw new</span> <span class="c-type">BusinessException</span>(<span class="c-str">"库存更新失败"</span>);
+    }
+
+    <span class="c-cmt">// ⑤ 写流水（与库存变更同事务）</span>
+    stockRecordService.<span class="c-fn">save</span>(buildRecord(dto, beforeQty, afterQty, loginUser));
+}
+<span class="c-cmt">// ⑥ 提交事务，行锁自动释放</span>
+</pre>
+      </div>
+
+      <h3>这一层的关键约束</h3>
+      <table>
+        <thead><tr><th>约束</th><th>原因</th><th>违反后果</th></tr></thead>
+        <tbody>
+          <tr><td>锁必须在<b>事务内</b></td><td><code class="inline">FOR UPDATE</code> 依赖事务持有锁</td><td>事务外执行，锁立即释放，等于没锁</td></tr>
+          <tr><td>WHERE 列<b>必须有索引</b></td><td>InnoDB 锁的是索引</td><td>无索引 → 锁全表 → 并发归零</td></tr>
+          <tr><td>事务要<b>尽量短</b></td><td>锁持有时间 = 事务时长</td><td>事务长 → 单行 QPS 极低 → 连接池耗尽</td></tr>
+          <tr><td>必须配<b>条件更新兜底</b></td><td>锁可能被绕过或直接改库</td><td>库存变负数，数据错乱</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ========== 第2层 ========== -->
+    <section id="l2">
+      <h2><span class="layer-tag l2">第 2 层</span>缓存层三防流程</h2>
+      <div class="lead">三个问题长得像，解法完全不同。先判断是哪一个，再对症下药。</div>
+
+      <h3>问题识别流程</h3>
+      <div class="decision">
+        <div class="q">Q1：请求查的数据在数据库里存在吗？</div>
+        <div class="opts">
+          <div class="opt"><span class="k">不存在</span><span class="v"><b>缓存穿透</b> —— 每次都要穿透缓存去查库，且查不到也不缓存</span></div>
+          <div class="opt"><span class="k">存在</span><span class="v">→ 进入 Q2</span></div>
+        </div>
+      </div>
+
+      <div class="decision" style="margin-top:10px">
+        <div class="q">Q2：失效的 key 有多少个？</div>
+        <div class="opts">
+          <div class="opt"><span class="k">单个热点 key</span><span class="v"><b>缓存击穿</b> —— 一个热点到期瞬间，上千并发同时打库</span></div>
+          <div class="opt"><span class="k">大批 key 同时失效</span><span class="v"><b>缓存雪崩</b> —— 整体流量全压到数据库</span></div>
+        </div>
+      </div>
+
+      <h3>三种防护的执行流程</h3>
+
+      <h4>防护一：缓存穿透 —— 三道拦截</h4>
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">1</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">入口参数校验</div>
+            <div class="sd"><code class="inline">id &lt;= 0</code> 直接拒绝。挡住最简单的恶意探测。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">2</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">查库为空时写空值标记</div>
+            <div class="sd">写入 <code class="inline">__NULL__</code> 而不是不写。下次同样的请求会命中这个标记，直接返回 null，不再查库。<br><b>TTL 要短</b>（2 分钟），因为数据可能后来被创建了。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">3</div>
+          <div class="body">
+            <div class="st">（进阶）布隆过滤器前置拦截</div>
+            <div class="sd">把所有存在的 ID 放进布隆过滤器，请求进来先判断「可能存在吗」。不存在直接拒绝，连 Redis 都不用查。<br>误判率约 1%，但绝不会漏判 —— 适合 ID 空间固定的场景。</div>
+          </div>
+        </div>
+      </div>
+
+      <h4>防护二：缓存击穿 —— 互斥锁重建</h4>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">互斥锁重建流程</span></div>
+<pre><span class="c-cmt">// 未命中后，不是所有线程都去查库，而是先抢锁</span>
+<span class="c-type">Boolean</span> locked = redisTemplate.<span class="c-fn">opsForValue</span>()
+        .<span class="c-fn">setIfAbsent</span>(lockKey, <span class="c-str">"1"</span>, <span class="c-type">Duration</span>.<span class="c-fn">ofSeconds</span>(<span class="c-num">3</span>));
+
+<span class="c-key">if</span> (<span class="c-type">Boolean</span>.TRUE.<span class="c-fn">equals</span>(locked)) {
+    <span class="c-key">try</span> {
+        <span class="c-cmt">// 双重检查：抢锁期间别人可能已经建好了</span>
+        <span class="c-type">String</span> again = redisTemplate.<span class="c-fn">opsForValue</span>().<span class="c-fn">get</span>(key);
+        <span class="c-key">if</span> (again != <span class="c-key">null</span>) <span class="c-key">return</span> <span class="c-fn">parse</span>(again);
+
+        <span class="c-cmt">// 只有持锁线程查库</span>
+        <span class="c-type">CoalProduct</span> p = mapper.<span class="c-fn">selectById</span>(id);
+        <span class="c-fn">writeCache</span>(key, p);          <span class="c-cmt">// TTL 带随机值</span>
+        <span class="c-key">return</span> p;
+    } <span class="c-key">finally</span> {
+        redisTemplate.<span class="c-fn">delete</span>(lockKey);   <span class="c-cmt">// 必须释放</span>
+    }
+}
+
+<span class="c-cmt">// 没抢到锁 → 等待重试，不再打库</span>
+<span class="c-type">Thread</span>.<span class="c-fn">sleep</span>(<span class="c-num">50</span>);
+<span class="c-key">return</span> <span class="c-fn">getCoalProduct</span>(id);   <span class="c-cmt">// 建议加最大重试次数</span>
+</pre>
+      </div>
+
+      <h4>防护三：缓存雪崩 —— TTL 打散</h4>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">随机 TTL</span></div>
+<pre><span class="c-cmt">// ❌ 所有 key 都是 1 小时 → 同一批写入的 key 会同时过期</span>
+redisTemplate.<span class="c-fn">set</span>(key, json, <span class="c-type">Duration</span>.<span class="c-fn">ofHours</span>(<span class="c-num">1</span>));
+
+<span class="c-cmt">// ✓ 加 0~300 秒随机偏移 → 过期时间被打散，不会集中失效</span>
+<span class="c-type">Duration</span> ttl = <span class="c-type">CACHE_TTL</span>.<span class="c-fn">plusSeconds</span>(
+        <span class="c-type">ThreadLocalRandom</span>.<span class="c-fn">current</span>().<span class="c-fn">nextInt</span>(<span class="c-num">0</span>, <span class="c-num">300</span>));
+redisTemplate.<span class="c-fn">set</span>(key, json, ttl);
+</pre>
+      </div>
+
+      <div class="note good">
+        <span class="ico">✓</span>
+        <div><b>三种防护可以合并到同一个方法里。</b>参数校验挡穿透、空值标记挡穿透、互斥锁挡击穿、随机 TTL 挡雪崩 —— 一次写完，四件事都做了。</div>
+      </div>
+    </section>
+
+    <!-- ========== 第3层 ========== -->
+    <section id="l3">
+      <h2><span class="layer-tag l3">第 3 层</span>缓存与数据库一致性</h2>
+      <div class="lead">这一层的核心只有一个问题：先动谁、后动谁、动哪个动作。</div>
+
+      <h3>为什么「先删缓存再更新库」是错的</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">并发时序：错误的顺序</span></div>
+<pre><span class="c-cmt">时刻   线程A（更新）              线程B（查询）</span>
+t1    <span class="c-hl">删除缓存</span>
+t2                              缓存未命中 → 查库，读到<span class="c-num">旧值 100</span>
+t3    <span class="c-hl">更新数据库为 200</span>
+t4                              把<span class="c-num">旧值 100</span> 写回缓存   <span class="c-cmt">← 脏数据</span>
+
+<span class="c-cmt">结果：数据库 = 200，缓存 = 100，长时间不一致</span>
+</pre>
+      </div>
+
+      <h3>正确流程：先更库 → 再删缓存</h3>
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l3)">1</div>
+          <div class="arrow" style="background:var(--l3-bd)"></div>
+          <div class="body">
+            <div class="st">更新数据库</div>
+            <div class="sd">在事务内 <code class="inline">updateById(...)</code>。此时数据库是权威数据。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l3)">2</div>
+          <div class="arrow" style="background:var(--l3-bd)"></div>
+          <div class="body">
+            <div class="st">事务提交后删除缓存（不是更新缓存）</div>
+            <div class="sd">
+              <span class="branch no"><span class="cond">✗ 更新缓存</span> <span class="act">多一次写操作，且并发下可能被旧值覆盖</span></span>
+              <span class="branch yes"><span class="cond">✓ 删除缓存</span> <span class="act">下次查询自然回源重建，简单可靠</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l3)">3</div>
+          <div class="body">
+            <div class="st">（可选）延迟再删一次</div>
+            <div class="sd">极端时序下，仍可能有旧值被写回。延迟 500ms 再删一次，清掉这个窗口期的脏数据。<br>延迟时间要 <b>大于一次读请求的耗时</b>。</div>
+          </div>
+        </div>
+      </div>
+
+      <h3>三种一致性方案对比</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>方案</th>
+            <th>一致性</th>
+            <th>复杂度</th>
+            <th>适用</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>先更库 → 删缓存</b></td>
+            <td><span class="badge yellow">最终一致</span></td>
+            <td><span class="badge green">低</span></td>
+            <td><b>99% 的项目</b>，推荐</td>
+          </tr>
+          <tr>
+            <td><b>+ 延迟双删</b></td>
+            <td><span class="badge yellow">更稳的最终一致</span></td>
+            <td><span class="badge yellow">中</span></td>
+            <td>对脏数据敏感的业务</td>
+          </tr>
+          <tr>
+            <td><b>Canal 订阅 binlog</b></td>
+            <td><span class="badge green">准实时强一致</span></td>
+            <td><span class="badge red">高</span></td>
+            <td>大型系统，需引入中间件</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note danger">
+        <span class="ico">⚠️</span>
+        <div><b>事务内删缓存的坑：</b>如果在 <code class="inline">@Transactional</code> 方法里直接删缓存，而此时事务还没提交 ——
+        其他请求会读到「未提交的新值」或「旧值」，而且一旦事务回滚，缓存已经被误删了。
+        <b>必须在事务提交后删</b>，用 <code class="inline">@TransactionalEventListener(phase = AFTER_COMMIT)</code>。</div>
+      </div>
+    </section>
+
+    <!-- ========== 第4层 ========== -->
+    <section id="l4">
+      <h2><span class="layer-tag l4">第 4 层</span>分布式锁流程</h2>
+      <div class="lead">这一层有明确的前提条件：多实例部署。单机部署上它只会增加复杂度，没有任何收益。</div>
+
+      <h3>是否需要的判断</h3>
+      <div class="decision">
+        <div class="q">Q：后端部署了几个实例？</div>
+        <div class="opts">
+          <div class="opt"><span class="k">1 个（单机）</span><span class="v"><b>不需要</b> —— 数据库行锁 + 事务已足够，<code class="inline">synchronized</code> 也用不上（有事务就够了）</span></div>
+          <div class="opt"><span class="k">2 个及以上</span><span class="v"><b>需要</b> —— <code class="inline">synchronized</code> 只锁本机 JVM，跨机器完全无效</span></div>
+        </div>
+      </div>
+
+      <h3>加锁 → 执行 → 释放的完整流程</h3>
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">1</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">生成唯一标识</div>
+            <div class="sd"><code class="inline">String requestId = UUID.randomUUID().toString()</code><br>用于区分「这把锁是谁加的」，释放时才能判断该不该删。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">2</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">原子加锁：SET NX EX</div>
+            <div class="sd"><code class="inline">SET lock:stock:1 {uuid} NX EX 30</code><br>
+            <b>NX</b> = 不存在才设置（互斥）；<b>EX</b> = 自动过期（防死锁）。<b>这两个必须同时用</b> —— 少了 NX 就不互斥，少了 EX 就可能永久死锁。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">3</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">判断是否抢到</div>
+            <div class="sd">
+              <span class="branch yes"><span class="cond">抢到</span> <span class="act">→ 进第 4 步执行业务</span></span>
+              <span class="branch no"><span class="cond">没抢到</span> <span class="act">→ 短暂等待后重试，或直接返回「系统繁忙」（推荐，避免雪崩式重试）</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">4</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">执行业务（临界区）</div>
+            <div class="sd">这期间锁被持有。<b>业务要快</b> —— 锁的 TTL 是 30 秒，超时后锁自动释放，别的线程就能进来了。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">5</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">Lua 脚本原子释放</div>
+            <div class="sd">「判断是不是自己的锁」+「删除」必须原子执行。否则可能判断完、删除前锁刚好过期，把别人的锁删了。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">6</div>
+          <div class="body">
+            <div class="st">在 finally 中释放</div>
+            <div class="sd">无论业务成功还是抛异常，都必须释放。否则锁要等到 TTL 过期才自动释放，期间业务全被阻塞。</div>
+          </div>
+        </div>
+      </div>
+
+      <h3>释放锁的 Lua（关键）</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">Redis 分布式锁工具类</span></div>
+<pre><span class="c-cmt">// 为什么必须用 Lua：判断和删除是两步，中间可能出问题</span>
+<span class="c-cmt">// 不加 Lua 的错误写法：</span>
+<span class="c-cmt">//   if (redis.get(key).equals(uuid)) {   ← 判断通过</span>
+<span class="c-cmt">//       // 此刻锁过期了，别人抢到了这把锁！</span>
+<span class="c-cmt">//       redis.del(key);                  ← 删了别人的锁</span>
+<span class="c-cmt">//   }</span>
+
+<span class="c-key">private static final</span> <span class="c-type">String</span> UNLOCK_LUA =
+    <span class="c-str">"if redis.call('get', KEYS[1]) == ARGV[1] then "</span> +
+    <span class="c-str">"  return redis.call('del', KEYS[1]) "</span> +
+    <span class="c-str">"else return 0 end"</span>;
+
+<span class="c-key">public void</span> <span class="c-fn">unlock</span>(<span class="c-type">String</span> key, <span class="c-type">String</span> requestId) {
+    redisTemplate.<span class="c-fn">execute</span>(
+            <span class="c-key">new</span> <span class="c-type">DefaultRedisScript</span>&lt;&gt;(UNLOCK_LUA, <span class="c-type">Long</span>.<span class="c-key">class</span>),
+            <span class="c-type">Collections</span>.<span class="c-fn">singletonList</span>(key),
+            requestId);
+}
+</pre>
+      </div>
+
+      <h3>生产环境用 Redisson</h3>
+      <p>手写锁有三个解决不了的问题，Redisson 都处理了：</p>
+      <table>
+        <thead><tr><th>问题</th><th>手写锁</th><th>Redisson</th></tr></thead>
+        <tbody>
+          <tr><td>业务超过 TTL 锁自动释放</td><td>✗ 无法解决，别人提前进来了</td><td>✓ 看门狗自动续期</td></tr>
+          <tr><td>同一线程重复加锁</td><td>✗ 会死锁</td><td>✓ 可重入</td></tr>
+          <tr><td>Redis 主从切换丢锁</td><td>✗ 可能丢</td><td>✓ 红锁 / RedLock</td></tr>
+        </tbody>
+      </table>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">RedissonConfig.java + 使用</span></div>
+<pre><span class="c-cmt">// 配置</span>
+<span class="c-key">@Bean</span>
+<span class="c-key">public</span> <span class="c-type">RedissonClient</span> <span class="c-fn">redissonClient</span>() {
+    <span class="c-type">Config</span> config = <span class="c-key">new</span> <span class="c-type">Config</span>();
+    config.<span class="c-fn">useSingleServer</span>()
+          .<span class="c-fn">setAddress</span>(<span class="c-str">"redis://127.0.0.1:6379"</span>)
+          .<span class="c-fn">setPassword</span>(<span class="c-str">"123456"</span>);
+    <span class="c-key">return</span> <span class="c-type">Redisson</span>.<span class="c-fn">create</span>(config);
+}
+
+<span class="c-cmt">// 使用</span>
+<span class="c-type">RLock</span> lock = redissonClient.<span class="c-fn">getLock</span>(<span class="c-str">"lock:stock:"</span> + productId);
+<span class="c-key">boolean</span> locked = <span class="c-key">false</span>;
+<span class="c-key">try</span> {
+    <span class="c-cmt">// 最多等 3 秒，拿到后 10 秒自动释放（业务超时自动续期）</span>
+    locked = lock.<span class="c-fn">tryLock</span>(<span class="c-num">3</span>, <span class="c-num">10</span>, <span class="c-type">TimeUnit</span>.SECONDS);
+    <span class="c-key">if</span> (!locked) <span class="c-key">throw new</span> <span class="c-type">BusinessException</span>(<span class="c-str">"系统繁忙，请稍后重试"</span>);
+    <span class="c-fn">doDeduct</span>(productId, qty);
+} <span class="c-key">catch</span> (<span class="c-type">InterruptedException</span> e) {
+    <span class="c-type">Thread</span>.<span class="c-fn">currentThread</span>().<span class="c-fn">interrupt</span>();
+    <span class="c-key">throw new</span> <span class="c-type">BusinessException</span>(<span class="c-str">"获取锁被中断"</span>);
+} <span class="c-key">finally</span> {
+    <span class="c-key">if</span> (locked &amp;&amp; lock.<span class="c-fn">isHeldByCurrentThread</span>()) {
+        lock.<span class="c-fn">unlock</span>();
+    }
+}
+</pre>
+      </div>
+    </section>
+
+    <!-- ========== 检查清单 ========== -->
+    <section id="check">
+      <h2>落地检查清单</h2>
+      <div class="lead">按顺序自查，逐项打勾。这是上线前最值得花 10 分钟做的事。</div>
+
+      <h4>第 1 层：数据库</h4>
+      <div class="checklist">
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>锁定列上有索引，且 type 不是 ALL</b><span>用 EXPLAIN 验证。唯一索引最优，无索引必须补</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>FOR UPDATE 在事务内执行</b><span>检查方法上有 @Transactional，且锁调用没有跨出事务边界</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>更新语句带条件兜底</b><span>WHERE 里有 total_qty + ? &gt;= 0 这类约束，并校验影响行数</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>事务内没有多余的远程调用 / 文件操作</b><span>日志、消息、HTTP 请求都移到事务外</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>innodb_lock_wait_timeout 调小到 5 秒</b><span>默认 50 秒，用户会转圈到以为系统死了</span></div>
+        </div>
+      </div>
+
+      <h4>第 2 层：缓存</h4>
+      <div class="checklist">
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>查询入口有参数校验</b><span>id &lt;= 0 直接拒绝</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>查库为空时写空值标记</b><span>不写缓存 = 每次都穿透，必须写 __NULL__ 且 TTL 短</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>热点 key 有互斥锁保护</b><span>setIfAbsent + 双重检查 + finally 释放</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>所有 TTL 都加了随机偏移</b><span>同一批写入的 key 不能同一时刻过期</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>重试逻辑有上限</b><span>递归重试要加最大次数，避免无限递归</span></div>
+        </div>
+      </div>
+
+      <h4>第 3 层：一致性</h4>
+      <div class="checklist">
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>更新顺序是「先更库 → 后删缓存」</b><span>绝不能反过来</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>删缓存在事务提交后执行</b><span>用 @TransactionalEventListener 或手动判断事务状态</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>新增 / 删除操作也清理了相关缓存</b><span>容易漏：只处理了 update，忘了 add 和 delete</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>列表页缓存也做了失效</b><span>如 coal:product:list，否则列表一直是旧数据</span></div>
+        </div>
+      </div>
+
+      <h4>第 4 层：分布式锁</h4>
+      <div class="checklist">
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>确认真的需要它</b><span>单机部署不需要，加了只是徒增复杂度</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>加锁用 SET NX EX，不能分两步</b><span>先 setnx 再 expire 不是原子的</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>锁的值是唯一标识</b><span>UUID 或 线程ID+机器ID，不能是固定值 "1"</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>释放用 Lua 判断再删</b><span>否则可能删掉别人的锁</span></div>
+        </div>
+        <div class="check-item">
+          <div class="box"></div>
+          <div class="txt"><b>释放放在 finally 里</b><span>并且判断 isHeldByCurrentThread</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 总结 ========== -->
+    <section id="summary" style="padding:0;border:none;background:transparent;">
+      <div class="final">
+        <h2>总结：四层的执行顺序与优先级</h2>
+        <ul>
+          <li><b>写请求链路：</b>参数校验 → [分布式锁] → 开启事务 → FOR UPDATE → 业务计算 → 条件更新 → 写流水 → 提交 → 删缓存 → [释放锁]</li>
+          <li><b>读请求链路：</b>参数校验 → 查缓存 → 命中返回 / 空值返回 → 未命中抢锁 → 双重检查 → 查库 → 回写（随机 TTL）→ 释放锁</li>
+          <li><b>第 1 层必须有</b> —— 即使没有缓存、没有分布式锁，数据库层也必须做对。这是最后的防线。</li>
+          <li><b>第 2、3 层是加缓存的配套成本</b> —— 上缓存就必须同时考虑穿透/击穿/雪崩和一致性，否则比不加缓存更糟。</li>
+          <li><b>第 4 层按需</b> —— 单机部署完全不需要，等真要扩多机再说。</li>
+        </ul>
+        <p style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12);font-size:13.5px;color:#c7ccd4;">
+          核心原则：<b>每一层独立设防，假设上一层会失效</b>。层层叠加才有真正的可靠性。
+        </p>
+      </div>
+    </section>
+
+    <footer>
+      并发处理四层架构手册 · 结合煤炭销售管理系统实际代码 · 供学习参考
+    </footer>
+
+  </main>
+</div>
+
+</body>
+</html>

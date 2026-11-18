@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生产环境架构对照 —— 从单机 compose 到真实生产</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e4e7ed;
+    --text: #1f2329;
+    --text-sub: #646a73;
+    --l1: #1e7b3c;  --l1-bg: #e6f7ea;  --l1-bd: #a7dfb8;
+    --l2: #a41e11;  --l2-bg: #ffe3e3;  --l2-bd: #f5c2bd;
+    --l3: #8a6500;  --l3-bg: #fff4d6;  --l3-bd: #f0dcae;
+    --l4: #1d5bbf;  --l4-bg: #e3f0ff;  --l4-bd: #b8d0f0;
+    --code-bg: #2b2f36;
+    --code-text: #e6edf3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.7; padding-bottom: 60px;
+  }
+
+  header {
+    background: linear-gradient(135deg, #1f2329 0%, #2b2f36 55%, #332725 100%);
+    color: #fff; padding: 44px 24px 36px; text-align: center;
+  }
+  header h1 { font-size: 27px; font-weight: 700; letter-spacing: .5px; }
+  header .sub { margin-top: 10px; color: #c7ccd4; font-size: 14px; }
+  header .meta { margin-top: 16px; display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  header .meta span {
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
+    padding: 5px 14px; border-radius: 20px; font-size: 12px;
+  }
+
+  .layout { display: flex; max-width: 1340px; margin: 26px auto 0; gap: 20px; padding: 0 20px; }
+  nav.toc {
+    position: sticky; top: 16px; align-self: flex-start;
+    width: 248px; flex-shrink: 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; max-height: calc(100vh - 40px); overflow-y: auto;
+  }
+  nav.toc h3 { font-size: 12px; color: var(--text-sub); margin-bottom: 10px; letter-spacing: .8px; }
+  nav.toc a {
+    display: block; color: var(--text); text-decoration: none; font-size: 13px;
+    padding: 7px 10px; border-radius: 8px; margin-bottom: 2px;
+    border-left: 3px solid transparent;
+  }
+  nav.toc a:hover { background: #f0f2f5; }
+  nav.toc a.g { border-left-color: var(--l1); }
+  nav.toc a.r { border-left-color: var(--l2); }
+  nav.toc a.y { border-left-color: #f2a900; }
+  nav.toc a.b { border-left-color: #2f81f7; }
+  nav.toc a.d { border-left-color: #8b949e; }
+  main { flex: 1; min-width: 0; }
+
+  section {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 26px; margin-bottom: 20px;
+  }
+  section > h2 { font-size: 19px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+  section > .lead { font-size: 13.5px; color: var(--text-sub); margin-bottom: 18px; }
+  h3 { font-size: 15.5px; margin: 22px 0 10px; }
+  h4 { font-size: 14px; margin: 16px 0 8px; color: #3a3f45; }
+  p { font-size: 14px; margin-bottom: 12px; color: #3a3f45; }
+  ul, ol { margin: 0 0 12px 22px; font-size: 14px; color: #3a3f45; }
+  li { margin-bottom: 7px; }
+  code.inline {
+    background: #f0f2f5; padding: 2px 6px; border-radius: 5px;
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12.5px; color: #c7254e;
+  }
+
+  .pillars { display: flex; gap: 12px; flex-wrap: wrap; margin: 18px 0; }
+  .pillar {
+    flex: 1; min-width: 150px; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; background: #fafbfc;
+  }
+  .pillar .k { font-size: 12px; font-weight: 700; margin-bottom: 5px; }
+  .pillar .v { font-size: 12.5px; color: #5b6b7f; line-height: 1.65; }
+
+  .flow { margin: 18px 0; }
+  .step { display: flex; gap: 14px; margin-bottom: 0; position: relative; }
+  .step .idx {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff; z-index: 2;
+  }
+  .step .body { flex: 1; padding-bottom: 18px; }
+  .step .st { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .step .sd { font-size: 13px; color: #4a5058; }
+  .step .arrow { position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: #e4e7ed; }
+  .step:last-child .arrow { display: none; }
+  .step:last-child .body { padding-bottom: 0; }
+
+  .stage {
+    display: flex; align-items: stretch; border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; margin-bottom: 10px;
+  }
+  .stage .no {
+    width: 58px; flex-shrink: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; color: #fff; font-weight: 700;
+  }
+  .stage .no .n { font-size: 12px; line-height: 1.2; }
+  .stage .info { flex: 1; padding: 12px 16px; }
+  .stage .info .t { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
+  .stage .info .d { font-size: 12.5px; color: #5b6b7f; }
+  .stage .tag { display: flex; align-items: center; padding-right: 16px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 14px 0; }
+  th {
+    background: #f0f2f5; padding: 10px 12px; text-align: left; font-weight: 600;
+    color: var(--text-sub); font-size: 12.5px; border-bottom: 2px solid var(--border);
+  }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: #3a3f45; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafbfc; }
+  td.center, th.center { text-align: center; }
+  .badge {
+    display: inline-block; padding: 2px 9px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.red { background: #ffe3e3; color: var(--l2); }
+  .badge.yellow { background: var(--l3-bg); color: var(--l3); }
+  .badge.blue { background: var(--l4-bg); color: var(--l4); }
+  .badge.green { background: var(--l1-bg); color: var(--l1); }
+  .badge.gray { background: #eef0f2; color: #555b63; }
+
+  .code-block {
+    background: var(--code-bg); border-radius: 10px; overflow: hidden;
+    margin: 14px 0; border: 1px solid #1a1d21;
+  }
+  .code-head {
+    background: #21252b; padding: 8px 14px; font-size: 11.5px; color: #9aa4b0;
+    display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #1a1d21;
+  }
+  .code-head .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5f56; }
+  .code-head .dot.y { background: #ffbd2e; }
+  .code-head .dot.g { background: #27c93f; }
+  .code-head .fname { margin-left: 6px; }
+  pre {
+    padding: 14px 16px; overflow-x: auto;
+    font-family: "SFMono-Regular", Consolas, "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.75; color: var(--code-text);
+  }
+  .c-cmt { color: #6a8a6a; }
+  .c-key { color: #ff7b72; }
+  .c-str { color: #a5d6ff; }
+  .c-num { color: #79c0ff; }
+  .c-type { color: #ffa657; }
+  .c-fn { color: #d2a8ff; }
+  .c-add { color: #7ee787; }
+
+  .note {
+    border-radius: 10px; padding: 14px 18px; margin: 16px 0; font-size: 13.5px;
+    display: flex; gap: 12px; align-items: flex-start;
+  }
+  .note .ico { font-size: 16px; flex-shrink: 0; line-height: 1.5; }
+  .note.good { background: var(--l1-bg); border-left: 4px solid var(--l1); color: #14562a; }
+  .note.warn { background: var(--l3-bg); border-left: 4px solid #f2a900; color: #6b5100; }
+  .note.danger { background: var(--l2-bg); border-left: 4px solid #d62d20; color: #7a1a12; }
+  .note.info { background: var(--l4-bg); border-left: 4px solid #2f81f7; color: #14407f; }
+  .note b { font-weight: 700; }
+
+  .check-item {
+    display: flex; gap: 12px; padding: 11px 14px; border-radius: 8px;
+    background: #fafbfc; border: 1px solid var(--border); margin-bottom: 8px;
+    font-size: 13px; align-items: flex-start;
+  }
+  .check-item .box {
+    width: 18px; height: 18px; border: 2px solid #c7ccd4; border-radius: 4px;
+    flex-shrink: 0; margin-top: 1px;
+  }
+  .check-item .txt { flex: 1; }
+  .check-item .txt b { display: block; margin-bottom: 2px; }
+  .check-item .txt span { color: #6b7280; font-size: 12.5px; }
+
+  .final {
+    background: linear-gradient(135deg, #1f2329, #2b2f36); color: #e6edf3;
+    border-radius: 12px; padding: 26px 28px;
+  }
+  .final h2 { color: #fff; font-size: 18px; margin-bottom: 14px; }
+  .final ul { color: #c7ccd4; font-size: 13.5px; margin-left: 20px; }
+  .final li { margin-bottom: 9px; }
+  .final b { color: #ff9b8f; }
+
+  .versus { display: flex; gap: 14px; flex-wrap: wrap; margin: 16px 0; }
+  .vs-col { flex: 1; min-width: 260px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .vs-col .hd { padding: 10px 14px; font-size: 13px; font-weight: 700; }
+  .vs-col .bd { padding: 12px 14px; font-size: 12.5px; color: #4a5058; line-height: 1.8; background: #fff; }
+  .vs-col.old .hd { background: #eef0f2; color: #555b63; }
+  .vs-col.new .hd { background: var(--l4-bg); color: var(--l4); }
+
+  footer { text-align: center; color: var(--text-sub); font-size: 12px; margin-top: 30px; }
+
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    nav.toc { position: static; width: 100%; max-height: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>生产环境架构对照</h1>
+  <div class="sub">从「一台机器 + docker compose」到「真实生产系统」，差在哪、怎么补、按什么顺序补</div>
+  <div class="meta">
+    <span>10 个章节</span>
+    <span>逐层对照</span>
+    <span>分级演进路线</span>
+    <span>答辩可用口径</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <h3>目录</h3>
+    <a href="#core" class="d">◎ 核心论断</a>
+    <a href="#layers" class="b">① 分层架构对照</a>
+    <a href="#app" class="b">② 应用层：无状态与多实例</a>
+    <a href="#redis" class="r">③ Redis 的三种生产形态</a>
+    <a href="#mysql" class="y">④ 数据层：主从与备份</a>
+    <a href="#config" class="y">⑤ 配置与密钥</a>
+    <a href="#release" class="g">⑥ 发布与回滚</a>
+    <a href="#observe" class="g">⑦ 可观测性</a>
+    <a href="#traps" class="r">⑧ 生产才有的六个坑</a>
+    <a href="#roadmap" class="b">⑨ 分级演进路线</a>
+    <a href="#defense" class="d">◎ 答辩口径</a>
+  </nav>
+
+  <main>
+
+    <!-- ===== 核心论断 ===== -->
+    <section id="core">
+      <h2>核心论断：生产不是「技术更高级」</h2>
+      <div class="lead">Spring Boot 还是 Spring Boot，Redis 还是 Redis。变的是「假设每个环节都会坏」。</div>
+
+      <div class="pillars">
+        <div class="pillar">
+          <div class="k" style="color:var(--l4)">冗余</div>
+          <div class="v">每个组件都有备份。应用 3 个实例、Redis 3 主 3 从、MySQL 一主两从。</div>
+        </div>
+        <div class="pillar">
+          <div class="k" style="color:var(--l1)">隔离</div>
+          <div class="v">故障不扩散。缓存挂了不能把数据库带死，一个实例崩了不能全站不可用。</div>
+        </div>
+        <div class="pillar">
+          <div class="k" style="color:var(--l3)">可观测</div>
+          <div class="v">坏了能第一时间发现、能定位到哪一次请求。靠指标、日志、链路追踪。</div>
+        </div>
+        <div class="pillar">
+          <div class="k" style="color:var(--l2)">可回滚</div>
+          <div class="v">改错了能 30 秒退回上一版。靠镜像 tag、灰度、数据库兼容变更。</div>
+        </div>
+      </div>
+
+      <div class="note info">
+        <span class="ico">💡</span>
+        <div><b>一句话判断标准：</b>单机 compose 跑得再稳，只要缺了「可回滚、可观测、可恢复」这三样，
+        它就还是「能跑的 Demo」，不是生产系统。</div>
+      </div>
+    </section>
+
+    <!-- ===== 分层对照 ===== -->
+    <section id="layers">
+      <h2>① 分层架构对照</h2>
+      <div class="lead">拿你现在的 coal-sales 逐层对齐，红字是差距最大的三处。</div>
+
+      <table>
+        <thead>
+          <tr><th style="width:15%">层</th><th style="width:34%">你现在（单机 compose）</th><th>生产形态</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>入口</b></td>
+            <td>浏览器直接访问 <code class="inline">http://IP</code>，HTTP 明文</td>
+            <td>域名 + HTTPS 证书 + CDN + WAF（防注入、防 CC、防爬）</td>
+          </tr>
+          <tr>
+            <td><b>负载均衡</b></td>
+            <td>无。web 容器直接接流量</td>
+            <td>SLB / Nginx 双机，带健康检查与 <code class="inline">fail_timeout</code> 摘除</td>
+          </tr>
+          <tr>
+            <td><b>应用</b></td>
+            <td>1 个 backend 容器</td>
+            <td>3+ 个无状态实例，滚动发布，跨可用区</td>
+          </tr>
+          <tr>
+            <td><b>配置</b></td>
+            <td><code class="inline">application.yaml</code><br><span class="badge red">密码明文字面值</span></td>
+            <td>配置中心（Nacos / Apollo）或 K8s ConfigMap + Secret，按环境隔离</td>
+          </tr>
+          <tr>
+            <td><b>Redis</b></td>
+            <td>1 个容器，单点</td>
+            <td>云托管集群 / 主从 + 哨兵，持久化、内存告警、慢查询日志</td>
+          </tr>
+          <tr>
+            <td><b>MySQL</b></td>
+            <td>1 个容器，无备份</td>
+            <td>一主两从 + 读写分离 + 每日全量 + binlog 增量</td>
+          </tr>
+          <tr>
+            <td><b>部署</b></td>
+            <td><code class="inline">git pull</code> + 现场 <code class="inline">mvn package</code></td>
+            <td>CI 构建镜像 → 推仓库 → CD 拉取 → 滚动发布，镜像即产物</td>
+          </tr>
+          <tr>
+            <td><b>日志</b></td>
+            <td><code class="inline">docker logs</code> 看，重启即丢</td>
+            <td>集中采集（ELK / Loki）+ traceId 串联一次请求的全部链路</td>
+          </tr>
+          <tr>
+            <td><b>监控</b></td>
+            <td>无</td>
+            <td>Prometheus + Grafana，QPS / P99 / 错误率 / 连接池 / 缓存命中率</td>
+          </tr>
+          <tr>
+            <td><b>回滚</b></td>
+            <td>改坏了重新 <code class="inline">git pull</code> 再 build 一次</td>
+            <td>镜像 tag 回退一行命令，30 秒生效</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note good">
+        <span class="ico">✅</span>
+        <div><b>你已经拿到的一张底牌：无状态 JWT。</b>
+        应用层不保存任何会话状态，所以「副本从 1 变 3」只需要在前面加个 Nginx，后端代码零改动。
+        如果登录态存在本地 Session 或内存 Map 里，就必须配粘性会话（sticky session），扩容会寸步难行——
+        这也是为什么上一轮把 token 放进 Redis 是对的：它让「无状态」和「能踢人」同时成立。</div>
+      </div>
+    </section>
+
+    <!-- ===== 应用层 ===== -->
+    <section id="app">
+      <h2>② 应用层：从 1 个实例到 3 个实例</h2>
+      <div class="lead">不是「多起两个容器」这么简单，多实例会暴露四类单机时不存在的问题。</div>
+
+      <h3>多实例的四个前提</h3>
+      <table>
+        <thead>
+          <tr><th style="width:20%">前提</th><th style="width:34%">单实例时</th><th>多实例后必须做的事</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>会话外置</b></td>
+            <td>存哪都行，反正就一个进程</td>
+            <td>JWT + Redis 白名单（已完成）</td>
+          </tr>
+          <tr>
+            <td><b>本地文件</b></td>
+            <td>上传到 <code class="inline">D:/upload</code> 也能读到</td>
+            <td>必须换对象存储（OSS / MinIO），否则 A 机传的文件 B 机读不到</td>
+          </tr>
+          <tr>
+            <td><b>定时任务</b></td>
+            <td>1 个实例跑一次</td>
+            <td>3 个实例会跑三次，必须加分布式锁</td>
+          </tr>
+          <tr>
+            <td><b>本地缓存</b></td>
+            <td><code class="inline">ConcurrentHashMap</code> 够用</td>
+            <td>各实例各一份，数据不一致，必须换 Redis</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <p>第二、第四条你的项目就命中了：<code class="inline">SysDictServiceImpl</code> 用本地 Map 缓存字典，
+      一旦部署两台，改完字典 A 机生效、B 机还是旧值。这正是把字典换成 Redis Hash 的真正理由——
+      不是为了快，是为了<b>一致</b>。</p>
+
+      <h3>定时任务防重复执行</h3>
+      <p>最简版用 Redis 的 <code class="inline">SET NX EX</code>（生产更推荐 ShedLock 或 XXL-JOB）：</p>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">DailyReportJob.java</span></div>
+<pre><span class="c-fn">@Scheduled</span>(cron = <span class="c-str">"0 0 2 * * ?"</span>)          <span class="c-cmt">// 每天 02:00</span>
+<span class="c-key">public void</span> dailyReport() {
+    String key = <span class="c-str">"lock:job:daily-report"</span>;
+
+    <span class="c-cmt">// 只有抢到锁的实例才执行，TTL 兜底防止实例崩溃后死锁</span>
+    Boolean ok = redisTemplate.opsForValue()
+            .setIfAbsent(key, <span class="c-str">"1"</span>, Duration.ofMinutes(<span class="c-num">10</span>));
+    <span class="c-key">if</span> (!Boolean.TRUE.equals(ok)) {
+        <span class="c-key">return</span>;                          <span class="c-cmt">// 别的实例正在跑，直接退出</span>
+    }
+    <span class="c-key">try</span> {
+        doGenerate();
+    } <span class="c-key">finally</span> {
+        redisTemplate.delete(key);
+    }
+}</pre>
+      </div>
+
+      <h3>Nginx 负载均衡 + 健康检查</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">coal-web/nginx.conf</span></div>
+<pre>upstream backend {
+    server 10.0.0.21:8080 max_fails=3 fail_timeout=10s;
+    server 10.0.0.22:8080 max_fails=3 fail_timeout=10s;
+    keepalive 32;                 <span class="c-cmt"># 复用到后端的连接，省握手</span>
+}
+
+server {
+    listen 80;
+    location /api/ {
+        proxy_pass http://backend;
+        <span class="c-cmt"># 后端某台挂了，自动换下一台重试</span>
+        proxy_next_upstream error timeout http_502 http_503;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 10s;
+    }
+}</pre>
+      </div>
+      <p><code class="inline">max_fails=3 fail_timeout=10s</code> 的意思是：10 秒内失败 3 次，就把这台摘掉 10 秒。
+      这是「一个实例崩了，用户几乎无感」的关键。</p>
+
+      <h3>优雅停机（发布不掐断请求）</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">application.yaml</span></div>
+<pre>server:
+  shutdown: graceful            <span class="c-cmt"># 收到 SIGTERM 后先处理完进行中的请求再退出</span>
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 20s</pre>
+      </div>
+      <p>不加这两行，滚动发布时正在过磅、正在提交订单的用户会看到连接被重置。</p>
+    </section>
+
+    <!-- ===== Redis 形态 ===== -->
+    <section id="redis">
+      <h2>③ Redis 的三种生产形态</h2>
+      <div class="lead">你用的是第一种。选哪种，看「Redis 挂了会损失什么」。</div>
+
+      <table>
+        <thead>
+          <tr><th style="width:18%">形态</th><th style="width:24%">组成</th><th style="width:28%">主节点挂了会怎样</th><th>代码要改</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>单机</b><br><span class="badge gray">你的现状</span></td>
+            <td>1 个进程</td>
+            <td>缓存全失效 → 请求全打到 MySQL；token 全丢 → 全站 401</td>
+            <td>—</td>
+          </tr>
+          <tr>
+            <td><b>主从 + 哨兵</b><br><span class="badge green">中小项目首选</span></td>
+            <td>1 主 2 从 + 3 哨兵</td>
+            <td>哨兵投票选新主，秒级自动切换，业务基本无感</td>
+            <td>只改配置：<code class="inline">sentinel.nodes</code></td>
+          </tr>
+          <tr>
+            <td><b>Cluster</b></td>
+            <td>3 主 3 从，16384 个槽</td>
+            <td>只影响挂了那台的 1/3 数据，槽自动迁移</td>
+            <td>改 <code class="inline">cluster.nodes</code>，且注意跨 key 限制</td>
+          </tr>
+          <tr>
+            <td><b>云托管</b><br><span class="badge blue">省心</span></td>
+            <td>平台自动做主从/集群</td>
+            <td>平台自动切换，带监控告警和备份</td>
+            <td>只改域名和密码</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>配置怎么写（Spring Boot 3）</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">application-prod.yaml · 哨兵模式</span></div>
+<pre>spring:
+  data:
+    redis:
+      password: ${REDIS_PASSWORD}
+      sentinel:
+        master: mymaster
+        nodes: 10.0.0.11:26379,10.0.0.12:26379,10.0.0.13:26379</pre>
+      </div>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">application-prod.yaml · Cluster 模式</span></div>
+<pre>spring:
+  data:
+    redis:
+      password: ${REDIS_PASSWORD}
+      cluster:
+        nodes: 10.0.0.11:6379,10.0.0.12:6379,10.0.0.13:6379
+        max-redirects: 3</pre>
+      </div>
+      <p><b>业务代码一行不用改。</b>这就是为什么值得用 <code class="inline">StringRedisTemplate</code> 而不是自己封 JDBC 式的客户端——
+      换拓扑只是换配置。</p>
+
+      <h3>上 Cluster 前必须知道的坑：CROSSSLOT</h3>
+      <p>Cluster 把 key 按 CRC16 分到 16384 个槽，不同槽在不同节点上。所以
+      <code class="inline">MGET</code>、事务、Lua 脚本里同时操作多个 key 时，如果它们不在同一个槽，会直接报错：</p>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">报错</span></div>
+<pre>CROSSSLOT Keys in request don't hash to the same slot</pre>
+      </div>
+      <p>解决办法是 <b>hash tag</b>：大括号里的内容参与计算槽位，同一段前缀的 key 保证落在同一节点。</p>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">key 设计</span></div>
+<pre><span class="c-cmt">// 单个 key 操作，怎么写都行</span>
+coal:product:1001
+
+<span class="c-cmt">// 需要一起批量操作 / 放进同一个 Lua 的，用 hash tag 绑定</span>
+coal:{product:1001}:detail
+coal:{product:1001}:stock
+coal:{user:88}:profile
+coal:{user:88}:perm</pre>
+      </div>
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><b>你现在写的都是单 key 操作，不受影响。</b>但一旦写了
+        <code class="inline">multiGet</code>、<code class="inline">delete(keys)</code>、或一个 Lua 里扣库存又记流水，
+        就得提前把 key 用 <code class="inline">{}</code> 绑到同一槽，否则换 Cluster 那天会全盘报错。</div>
+      </div>
+
+      <h3>内存策略：会话数据不能和业务缓存共用一台</h3>
+      <table>
+        <thead>
+          <tr><th style="width:26%">数据</th><th style="width:22%">丢了什么后果</th><th>建议</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>登录 token 白名单</td>
+            <td>全员掉线，需重新登录</td>
+            <td>独立实例或独立 db，<b>绝不能设淘汰策略</b></td>
+          </tr>
+          <tr>
+            <td>业务缓存（商品/字典/菜单）</td>
+            <td>回源查库，变慢但能用</td>
+            <td>可设 <code class="inline">allkeys-lru</code>，让冷 key 自动淘汰</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="note danger">
+        <span class="ico">🚫</span>
+        <div><b>最常见的生产事故：</b>一台 Redis 同时存 token 和热点缓存，内存到上限后按 LRU 开始淘汰，
+        把 token 当成冷数据挤掉了——用户开始莫名其妙地集体掉线。解决办法是
+        <code class="inline">maxmemory-policy noeviction</code> + 内存告警，或干脆把会话拆到独立实例。</div>
+      </div>
+    </section>
+
+    <!-- ===== 数据层 ===== -->
+    <section id="mysql">
+      <h2>④ 数据层：主从、备份与恢复</h2>
+      <div class="lead">这一层最没有技术含量，但出事的代价最大——数据丢了不是重启能解决的。</div>
+
+      <h3>读写分离</h3>
+      <p>一主两从，写走主库，读走从库。对煤炭系统这种「报表查询多、写入相对少」的场景，收益很明显：
+      报表的慢查询不会再拖慢过磅提交。</p>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">现象</span></div>
+<pre><span class="c-cmt">// 主从复制是异步的，刚写完立刻读从库可能读不到</span>
+<span class="c-cmt">// 这就是「主从延迟」，用 @DS("slave") 时要避开「写完立刻读」的场景</span>
+inbound(...)              <span class="c-cmt">// 写主库</span>
+<span class="c-fn">@DS</span>(<span class="c-str">"slave"</span>)
+getStockReport(...)       <span class="c-cmt">// 读从库，可以接受几十毫秒延迟</span></pre>
+      </div>
+
+      <h3>备份策略：RPO 和 RTO</h3>
+      <p>这两个词是回答「你的数据安全吗」的标准语言：<b>RPO</b> = 最多丢多少数据，<b>RTO</b> = 多久能恢复。</p>
+      <table>
+        <thead>
+          <tr><th style="width:30%">方式</th><th style="width:22%">频率</th><th style="width:18%">RPO</th><th>RTO</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code class="inline">mysqldump</code> 全量</td>
+            <td>每日一次</td>
+            <td class="center"><span class="badge red">可能丢 24 小时</span></td>
+            <td>30 分钟 ~ 数小时</td>
+          </tr>
+          <tr>
+            <td>全量 + binlog 增量</td>
+            <td>每日全量 + 实时 binlog</td>
+            <td class="center"><span class="badge yellow">分钟级</span></td>
+            <td>1 小时左右</td>
+          </tr>
+          <tr>
+            <td>云数据库自动备份</td>
+            <td>平台托管</td>
+            <td class="center"><span class="badge green">秒 ~ 分钟</span></td>
+            <td>平台一键恢复</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>备份的第一原则：没演练过恢复的备份等于没有</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">bash · 备份与演练</span></div>
+<pre><span class="c-cmt"># 1. 备份（容器里执行，导出到宿主机）</span>
+docker exec coal-mysql mysqldump -uroot -p123456 \
+  --single-transaction --databases coal_sales \
+  &gt; /opt/backup/coal_sales_$(date +%F).sql
+
+<span class="c-cmt"># 2. 演练：导入到一个临时库，看能不能起来</span>
+docker exec -i coal-mysql mysql -uroot -p123456 -e "CREATE DATABASE drill"
+docker exec -i coal-mysql mysql -uroot -p123456 drill &lt; /opt/backup/coal_sales_2026-11-16.sql
+
+<span class="c-cmt"># 3. 对账：核心表行数一致才算备份有效</span>
+docker exec coal-mysql mysql -uroot -p123456 -e \
+  "SELECT COUNT(*) FROM drill.sale_order"</pre>
+      </div>
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><b><code class="inline">--single-transaction</code> 不能省。</b>它让 InnoDB 在一致性快照里导出，
+        不会锁表，也不会导出「一半旧数据一半新数据」的脏备份。煤炭系统盘库期间数据在变，这个参数尤其重要。</div>
+      </div>
+    </section>
+
+    <!-- ===== 配置与密钥 ===== -->
+    <section id="config">
+      <h2>⑤ 配置与密钥：别把密码提交进 Git</h2>
+      <div class="lead">你现在 <code class="inline">docker-compose.yml</code> 里就写着 MYSQL_ROOT_PASSWORD 的字面值，而且它会跟着 push 到 GitHub。</div>
+
+      <div class="versus">
+        <div class="vs-col old">
+          <div class="hd">现在：字面值写死在仓库里</div>
+          <div class="bd">
+            MYSQL_ROOT_PASSWORD: "123456"<br>
+            redis 密码、JWT 密钥同理<br><br>
+            <span style="color:#a41e11">仓库公开 = 数据库密码公开</span><br>
+            改密码要改代码、重新提交
+          </div>
+        </div>
+        <div class="vs-col new">
+          <div class="hd">生产：值与代码分离</div>
+          <div class="bd">
+            compose 里写 <code style="background:#eef0f2;padding:1px 4px;border-radius:3px">${MYSQL_ROOT_PASSWORD}</code><br>
+            真实值放服务器上的 <code style="background:#eef0f2;padding:1px 4px;border-radius:3px">.env</code>（不进 git）<br><br>
+            改密码只改服务器文件，不动代码<br>
+            还能做轮转（定期换）
+          </div>
+        </div>
+      </div>
+
+      <h3>三级演进</h3>
+      <table>
+        <thead>
+          <tr><th style="width:22%">阶段</th><th style="width:32%">做法</th><th>适用</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>L1 环境变量 + .env</b></td>
+            <td>compose 用 <code class="inline">${VAR}</code>，值放服务器 <code class="inline">.env</code>，<code class="inline">.env</code> 进 <code class="inline">.gitignore</code></td>
+            <td><span class="badge green">毕设 / 小团队够用</span></td>
+          </tr>
+          <tr>
+            <td><b>L2 配置中心</b></td>
+            <td>Nacos / Apollo，改配置不用重启，支持灰度、回滚、审计</td>
+            <td>多环境、多实例</td>
+          </tr>
+          <tr>
+            <td><b>L3 密钥管理</b></td>
+            <td>K8s Secret / 云 KMS，密钥加密存储、自动轮转、按权限下发</td>
+            <td>合规要求高的场景</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">docker-compose.yml · 改造后</span></div>
+<pre>services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}   <span class="c-cmt"># 值不写在仓库里</span>
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass ${REDIS_PASSWORD} --appendonly yes</pre>
+      </div>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">/opt/coal-sales/.env · 只在服务器上，不进 git</span></div>
+<pre>MYSQL_ROOT_PASSWORD=换成强密码
+REDIS_PASSWORD=换成强密码</pre>
+      </div>
+      <p>然后确认 <code class="inline">.gitignore</code> 里有 <code class="inline">.env</code>，并<b>立刻把已经提交过的密码换掉</b>——
+      Git 历史里的密码删不掉，只能当它已经泄露。</p>
+    </section>
+
+    <!-- ===== 发布与回滚 ===== -->
+    <section id="release">
+      <h2>⑥ 发布与回滚：生产不 build 代码</h2>
+      <div class="lead">你现在是「每台机器各 build 一次」，生产是「一台机器 build，所有机器拉同一份镜像」。</div>
+
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:#2f81f7">1</div>
+          <div class="arrow" style="background:#b8d0f0"></div>
+          <div class="body">
+            <div class="st">push 触发 CI</div>
+            <div class="sd">跑单测 → <code class="inline">mvn package</code> → 构建镜像，tag 用 commit 短哈希，例如 <code class="inline">coal-backend:a1b2c3d</code>。<b>绝不用 latest</b>，否则回滚时不知道拉的是哪版。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:#2f81f7">2</div>
+          <div class="arrow" style="background:#b8d0f0"></div>
+          <div class="body">
+            <div class="st">推镜像仓库</div>
+            <div class="sd">Harbor / 阿里云 ACR / ghcr.io。镜像自带全部依赖，跟宿主机装了什么无关。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:#1e7b3c">3</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">滚动发布</div>
+            <div class="sd">先起 1 台新实例 → 健康检查通过 → 摘 1 台旧实例 → 循环。全程至少保留一半容量。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:#1e7b3c">4</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">观察 / 回滚</div>
+            <div class="sd">盯 5 分钟错误率和 P99。异常就把 tag 改回上一版 <code class="inline">docker compose up -d backend</code>，30 秒生效。</div>
+          </div>
+        </div>
+      </div>
+
+      <h3>发布期最容易被忽略的两件事</h3>
+
+      <h4>① 数据库变更要「向后兼容」</h4>
+      <p>发布过程中新旧版本会同时在线，所以改表结构必须分两步走（扩展 → 收缩），不能一步删列：</p>
+      <table>
+        <thead><tr><th style="width:26%">变更</th><th style="width:34%">危险做法</th><th>安全做法</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>新增字段</td>
+            <td>新代码直接用，老库没这列 → 报错</td>
+            <td>先发布 DDL（可空列），再发布用它的代码</td>
+          </tr>
+          <tr>
+            <td>改名 / 删字段</td>
+            <td>直接删 → 旧实例还在读，立刻 500</td>
+            <td>先双写两列，等所有实例都升级完，下次发布再删旧列</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>版本化管理用 Flyway：SQL 脚本按 <code class="inline">V1__init.sql</code>、<code class="inline">V2__add_column.sql</code> 命名放
+      <code class="inline">db/migration</code>，启动时自动执行未跑过的脚本，并记录在 <code class="inline">flyway_schema_history</code> 表里。
+      这比「手动贴 SQL 到 Navicat」可靠得多。</p>
+
+      <h4>② token 结构变更 = 全员掉线</h4>
+      <p>如果你的新版本改了 Redis 里 key 的格式（比如从 <code class="inline">coal:login:token:xxx</code> 改成
+      <code class="inline">coal:session:{xxx}</code>），滚动发布期间新旧实例读不到同一份数据，用户会在两个版本之间被来回踢。
+      所以<b>涉及会话 key 的变更，要么兼容双读，要么挑凌晨全量切换</b>。</p>
+    </section>
+
+    <!-- ===== 可观测 ===== -->
+    <section id="observe">
+      <h2>⑦ 可观测性：出问题时你怎么知道</h2>
+      <div class="lead">单机时你在旁边看日志；生产时你不在旁边，得让系统主动告诉你。</div>
+
+      <table>
+        <thead>
+          <tr><th style="width:14%">支柱</th><th style="width:26%">解决什么问题</th><th style="width:26%">常见选型</th><th>最小可用方案</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>指标 Metrics</b></td>
+            <td>「现在整体健康吗」QPS、P99、错误率、连接数</td>
+            <td>Prometheus + Grafana</td>
+            <td>Spring Boot Actuator 暴露 <code class="inline">/actuator/prometheus</code></td>
+          </tr>
+          <tr>
+            <td><b>日志 Logs</b></td>
+            <td>「这一次请求为什么失败」</td>
+            <td>ELK / Loki + Grafana</td>
+            <td>logback 输出 JSON 到文件 + 按天轮转</td>
+          </tr>
+          <tr>
+            <td><b>链路 Traces</b></td>
+            <td>「慢在哪一段」浏览器→Nginx→后端→MySQL</td>
+            <td>SkyWalking / Jaeger / Micrometer Tracing</td>
+            <td>先加 MDC traceId，能串起来就赢一半</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>三行配置换来一个健康检查接口</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">application.yaml</span></div>
+<pre>management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true        <span class="c-cmt"># 提供 /health/liveness 和 /health/readiness</span></pre>
+      </div>
+      <p>有了它，Nginx 和 K8s 才知道这台实例「能接流量」还是「该摘掉」。
+      另外要顺手把 <code class="inline">/actuator/**</code> 在 Spring Security 里放行，但<b>只对内网开放</b>，不要暴露到公网。</p>
+
+      <h3>告警阈值参考</h3>
+      <table>
+        <thead><tr><th style="width:26%">指标</th><th style="width:22%">告警阈值</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>接口 P99 响应时间</td><td>&gt; 800ms 持续 5 分钟</td><td>用户已经开始感觉到卡</td></tr>
+          <tr><td>5xx 错误率</td><td>&gt; 1%</td><td>功能在坏，不只是慢</td></tr>
+          <tr><td>缓存命中率</td><td>&lt; 90%</td><td>key 设计或 TTL 有问题，数据库要被压了</td></tr>
+          <tr><td>MySQL 连接池使用率</td><td>&gt; 80%</td><td>再涨就是 <code class="inline">Connection is not available</code></td></tr>
+          <tr><td>Redis 内存 / maxmemory</td><td>&gt; 70%</td><td>接近上限就该扩容，别等淘汰开始</td></tr>
+          <tr><td>磁盘使用率</td><td>&gt; 80%</td><td>MySQL 写满磁盘 = 全站写失败</td></tr>
+        </tbody>
+      </table>
+      <p>缓存命中率从 Redis 自己的 <code class="inline">INFO stats</code> 就能算：</p>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">redis-cli</span></div>
+<pre>127.0.0.1:6379&gt; INFO stats
+keyspace_hits:98213
+keyspace_misses:10787
+<span class="c-cmt"># 命中率 = 98213 / (98213 + 10787) ≈ 90.1%</span></pre>
+      </div>
+    </section>
+
+    <!-- ===== 六个坑 ===== -->
+    <section id="traps">
+      <h2>⑧ 生产才有的六个坑</h2>
+      <div class="lead">这些在单机、单人测试时永远不会遇到，上线第一天就会遇到。</div>
+
+      <table>
+        <thead>
+          <tr><th style="width:22%">问题</th><th style="width:30%">单机时</th><th>生产时</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>发布踢人</b></td>
+            <td>无所谓，就你在测</td>
+            <td>一次发布踢掉一批在线用户。会话 key 变更要兼容，或挑低峰发布</td>
+          </tr>
+          <tr>
+            <td><b>缓存雪崩</b></td>
+            <td>最多慢一下</td>
+            <td>Redis 一挂，几百个请求同时打 MySQL，把库压死 → 全站不可用。需要 TTL 随机 + 熔断降级</td>
+          </tr>
+          <tr>
+            <td><b>时钟漂移</b></td>
+            <td>不存在</td>
+            <td>多台机器时间不一致，JWT 的 <code class="inline">exp</code> 判断出错。必须 NTP 同步</td>
+          </tr>
+          <tr>
+            <td><b>日志脱敏</b></td>
+            <td>没人看，随便打</td>
+            <td>手机号、身份证、密码哈希写进日志 = 合规事故。要统一脱敏</td>
+          </tr>
+          <tr>
+            <td><b>慢查询</b></td>
+            <td>IDEA 控制台一眼看到</td>
+            <td>要靠慢日志 + APM 才能发现是哪条 SQL 拖垮了库</td>
+          </tr>
+          <tr>
+            <td><b>连接数</b></td>
+            <td>1 个实例，池子够用</td>
+            <td>3 个实例 × 10 个连接 = 30 个，MySQL <code class="inline">max_connections</code> 和 Redis <code class="inline">maxclients</code> 要一起算</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note danger">
+        <span class="ico">🚫</span>
+        <div><b>最隐蔽的一条是连接数：</b>你的 HikariCP 每个实例配 <code class="inline">maximum-pool-size: 10</code>，
+        看着很小；但扩到 3 个实例就是 30，再加上定时任务、监控探针、你自己的 Navicat，
+        很容易撞上 MySQL 默认的 151 上限。扩容前先算总连接数，不是加机器就完事。</div>
+      </div>
+    </section>
+
+    <!-- ===== 演进路线 ===== -->
+    <section id="roadmap">
+      <h2>⑨ 分级演进路线</h2>
+      <div class="lead">不用一步到位。每一步都有明确的验收标准，做到哪一步都算「完成」。</div>
+
+      <div class="stage">
+        <div class="no" style="background:#8b949e"><div class="n">阶段0</div></div>
+        <div class="info">
+          <div class="t">能跑 Demo（你现在的位置）</div>
+          <div class="d">单机 compose · 1 个后端实例 · Redis 单机 · <code class="inline">git pull</code> 部署 · 无监控 · 无备份</div>
+          <div class="d" style="margin-top:6px;color:#1e7b3c"><b>验收：</b>浏览器登录后服务器 Redis 出现 <code class="inline">coal:login:*</code></div>
+        </div>
+        <div class="tag"><span class="badge gray">已完成大半</span></div>
+      </div>
+
+      <div class="stage">
+        <div class="no" style="background:#1e7b3c"><div class="n">阶段1</div></div>
+        <div class="info">
+          <div class="t">能给别人看（半天）</div>
+          <div class="d">域名 + HTTPS · 密码进 <code class="inline">.env</code> · <code class="inline">/actuator/health</code> · 日志落文件按天轮转 · 每日 <code class="inline">mysqldump</code> · 优雅停机</div>
+          <div class="d" style="margin-top:6px;color:#1e7b3c"><b>验收：</b>https 能打开、备份文件存在且能导入成功、停服时不报连接重置</div>
+        </div>
+        <div class="tag"><span class="badge green">性价比最高</span></div>
+      </div>
+
+      <div class="stage">
+        <div class="no" style="background:#1d5bbf"><div class="n">阶段2</div></div>
+        <div class="info">
+          <div class="t">能承载真实用户（1~2 天）</div>
+          <div class="d">后端 2 实例 + Nginx upstream · 云 Redis 主从 · MySQL 主从 · 指标告警（P99/错误率/连接数）· 文件上对象存储</div>
+          <div class="d" style="margin-top:6px;color:#1d5bbf"><b>验收：</b>手动 kill 一个后端实例，用户请求无失败；手动停主库，从库顶上</div>
+        </div>
+        <div class="tag"><span class="badge blue">有小流量时</span></div>
+      </div>
+
+      <div class="stage">
+        <div class="no" style="background:#8a6500"><div class="n">阶段3</div></div>
+        <div class="info">
+          <div class="t">能规模化迭代（按需）</div>
+          <div class="d">CI/CD 流水线 · K8s（HPA 弹性）· 灰度发布 · 全链路追踪 · 配置中心 · Flyway 版本化迁移</div>
+          <div class="d" style="margin-top:6px;color:#8a6500"><b>验收：</b>push 之后不用登服务器，指标面板看到新版本自动上线并可一键回滚</div>
+        </div>
+        <div class="tag"><span class="badge yellow">团队化之后</span></div>
+      </div>
+
+      <h3>生产的代价：不是白拿的</h3>
+      <table>
+        <thead><tr><th style="width:22%"></th><th style="width:39%">单机 compose（阶段 0）</th><th>生产（阶段 2~3）</th></tr></thead>
+        <tbody>
+          <tr><td><b>机器 / 成本</b></td><td>1 台（自己电脑，0 元）</td><td>4~8 个实例 / 云资源，月成本数百到数千元</td></tr>
+          <tr><td><b>排错</b></td><td><code class="inline">docker logs</code> 一眼看到</td><td>要靠 traceId 串起 5 个组件的日志</td></tr>
+          <tr><td><b>变更风险</b></td><td>崩了自己重启</td><td>一次失误影响几百个真实用户</td></tr>
+          <tr><td><b>心智负担</b></td><td>低，一个人能全懂</td><td>高，需要分工与流程</td></tr>
+        </tbody>
+      </table>
+      <div class="note info">
+        <span class="ico">📌</span>
+        <div><b>所以不要为了「像生产」而生产。</b>毕设阶段做到阶段 1 就够了，
+        阶段 2 以上的每一分复杂度都要有对应的真实流量来买单。</div>
+      </div>
+    </section>
+
+    <!-- ===== 答辩口径 ===== -->
+    <section id="defense">
+      <h2>答辩口径：怎么讲「系统设计」</h2>
+      <div class="lead">把「我用了什么技术」换成「我解决了什么问题、做了什么取舍」，分数立刻不一样。</div>
+
+      <h3>推荐表述 vs 避免表述</h3>
+      <table>
+        <thead><tr><th style="width:44%">✅ 可以说（有依据、可追问）</th><th>❌ 别说（一追问就穿）</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>「采用前后端分离 + JWT 无状态鉴权，应用层不持有会话，具备水平扩展能力」</td>
+            <td>「支持高并发」</td>
+          </tr>
+          <tr>
+            <td>「会话使用 Redis 白名单，换取登出、踢人、禁用即时生效」</td>
+            <td>「QPS 上万」</td>
+          </tr>
+          <tr>
+            <td>「库存扣减使用悲观锁 + 条件更新双重保险，唯一索引保证行锁粒度」</td>
+            <td>「用了分布式架构」</td>
+          </tr>
+          <tr>
+            <td>「部署采用容器化，保证开发与生产环境一致，镜像 tag 可快速回滚」</td>
+            <td>「微服务架构」（你其实是单体，说错就是减分）</td>
+          </tr>
+          <tr>
+            <td>「单机部署是有意选择：并发峰值每秒个位数，引入集群属于过度设计」</td>
+            <td>「以后肯定要上千万用户」</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note good">
+        <span class="ico">✅</span>
+        <div><b>最能加分的一句话：</b>「我知道这套架构的上限在哪——单实例、单 Redis、无监控，
+        适合毕业设计与内部系统；如果要做成对外服务，下一步是加负载均衡与云 Redis，再补指标告警。」
+        <br>主动说出边界，比吹容量可信得多。</div>
+      </div>
+
+      <h3>三个可以直接讲的技术决策</h3>
+      <div class="check-item">
+        <div class="box"></div>
+        <div class="txt">
+          <b>为什么库存不用 Redis 预扣减</b>
+          <span>并发量每秒个位数，上 Redis 会引入异步落库、对账补偿的新问题，收益远小于风险</span>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="box"></div>
+        <div class="txt">
+          <b>为什么 token 要存 Redis</b>
+          <span>纯 JWT 无法主动失效；白名单换来踢人与禁用秒级生效，代价是每次请求一次内存查询</span>
+        </div>
+      </div>
+      <div class="check-item">
+        <div class="box"></div>
+        <div class="txt">
+          <b>为什么字典从本地 Map 换成 Redis</b>
+          <span>不是为了快，是为了多实例一致——本地缓存各存一份，改完只对一台生效</span>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="final">
+        <h2>五条结论</h2>
+        <ul>
+          <li><b>生产不是技术升级，是「假设会坏」。</b>冗余、隔离、可观测、可回滚，四件套缺一不可。</li>
+          <li><b>你的无状态 JWT 是最值钱的设计。</b>它让「加机器扩容」变成「前面加个 Nginx」这么简单。</li>
+          <li><b>Redis 换拓扑只改配置。</b>单机 → 哨兵 → Cluster，业务代码不动；但上 Cluster 前要用 hash tag 处理跨 key 操作。</li>
+          <li><b>生产不 build 代码，只拉镜像。</b>tag 用 commit 哈希，回滚就是换个 tag，30 秒。</li>
+          <li><b>阶段 1 性价比最高。</b>HTTPS + 密码进 .env + 健康检查 + 每日备份，半天工作量，观感立刻不同。</li>
+        </ul>
+      </div>
+
+      <h3 style="margin-top:24px">相关文档</h3>
+      <table>
+        <thead><tr><th style="width:34%">文档</th><th>对应的那一块</th></tr></thead>
+        <tbody>
+          <tr><td><b>Redis接入全流程.html</b></td><td>本地开发到 Linux 部署的完整链路</td></tr>
+          <tr><td><b>Token登录结合Redis实现方案.html</b></td><td>无状态鉴权 + 白名单的四步改造</td></tr>
+          <tr><td><b>并发处理四层架构.html</b></td><td>缓存三防、双写一致性、分布式锁</td></tr>
+          <tr><td><b>FOR-UPDATE并发适用性分析.html</b></td><td>库存锁方案的性能边界</td></tr>
+          <tr><td><b>Docker部署文档.html</b></td><td>容器化部署实操</td></tr>
+        </tbody>
+      </table>
+
+      <div class="note info" style="margin-top:18px">
+        <span class="ico">💡</span>
+        <div><b>下一步建议：</b>先把阶段 1 的六件事做完（半天），再回头补业务代码。
+        基础设施没通就写业务，出问题时永远分不清是代码错还是环境错。</div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  煤炭销售管理系统 · 技术架构文档 &nbsp;|&nbsp; 生产环境架构对照：从单机 compose 到真实生产
+</footer>
+
+</body>
+</html>

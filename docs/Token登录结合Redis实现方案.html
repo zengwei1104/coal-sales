@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JWT 无状态登录 + Redis Token 白名单 —— 实现方案</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e4e7ed;
+    --text: #1f2329;
+    --text-sub: #646a73;
+    --l1: #1e7b3c;  --l1-bg: #e6f7ea;  --l1-bd: #a7dfb8;
+    --l2: #a41e11;  --l2-bg: #ffe3e3;  --l2-bd: #f5c2bd;
+    --l3: #8a6500;  --l3-bg: #fff4d6;  --l3-bd: #f0dcae;
+    --l4: #1d5bbf;  --l4-bg: #e3f0ff;  --l4-bd: #b8d0f0;
+    --code-bg: #2b2f36;
+    --code-text: #e6edf3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.7; padding-bottom: 60px;
+  }
+
+  header {
+    background: linear-gradient(135deg, #1f2329 0%, #2b2f36 55%, #332725 100%);
+    color: #fff; padding: 44px 24px 36px; text-align: center;
+  }
+  header h1 { font-size: 27px; font-weight: 700; letter-spacing: .5px; }
+  header .sub { margin-top: 10px; color: #c7ccd4; font-size: 14px; }
+  header .meta { margin-top: 16px; display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  header .meta span {
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
+    padding: 5px 14px; border-radius: 20px; font-size: 12px;
+  }
+
+  .layout { display: flex; max-width: 1340px; margin: 26px auto 0; gap: 20px; padding: 0 20px; }
+  nav.toc {
+    position: sticky; top: 16px; align-self: flex-start;
+    width: 240px; flex-shrink: 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; max-height: calc(100vh - 40px); overflow-y: auto;
+  }
+  nav.toc h3 { font-size: 12px; color: var(--text-sub); margin-bottom: 10px; letter-spacing: .8px; }
+  nav.toc a {
+    display: block; color: var(--text); text-decoration: none; font-size: 13px;
+    padding: 7px 10px; border-radius: 8px; margin-bottom: 2px;
+    border-left: 3px solid transparent;
+  }
+  nav.toc a:hover { background: #f0f2f5; }
+  nav.toc a.g { border-left-color: var(--l1); }
+  nav.toc a.r { border-left-color: var(--l2); }
+  nav.toc a.y { border-left-color: #f2a900; }
+  nav.toc a.b { border-left-color: #2f81f7; }
+  nav.toc a.d { border-left-color: #8b949e; }
+  main { flex: 1; min-width: 0; }
+
+  section {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 26px; margin-bottom: 20px;
+  }
+  section > h2 { font-size: 19px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+  section > .lead { font-size: 13.5px; color: var(--text-sub); margin-bottom: 18px; }
+  h3 { font-size: 15.5px; margin: 22px 0 10px; }
+  h4 { font-size: 14px; margin: 16px 0 8px; color: #3a3f45; }
+  p { font-size: 14px; margin-bottom: 12px; color: #3a3f45; }
+  ul, ol { margin: 0 0 12px 22px; font-size: 14px; color: #3a3f45; }
+  li { margin-bottom: 7px; }
+  code.inline {
+    background: #f0f2f5; padding: 2px 6px; border-radius: 5px;
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12.5px; color: #c7254e;
+  }
+
+  .flow { margin: 18px 0; }
+  .step { display: flex; gap: 14px; margin-bottom: 0; position: relative; }
+  .step .idx {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff; letter-spacing: -.5px; z-index: 2;
+  }
+  .step .body { flex: 1; padding-bottom: 18px; }
+  .step .st { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .step .sd { font-size: 13px; color: #4a5058; }
+  .step .arrow { position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: #e4e7ed; }
+  .step:last-child .arrow { display: none; }
+  .step:last-child .body { padding-bottom: 0; }
+
+  .branch {
+    border-left: 3px solid var(--border); background: #fafbfc;
+    border-radius: 0 8px 8px 0; padding: 9px 14px; margin: 8px 0;
+    font-size: 12.5px; display: block;
+  }
+  .branch .cond { font-weight: 700; color: #3a3f45; }
+  .branch .act { color: #5b6b7f; }
+  .branch.yes { border-left-color: var(--l1); }
+  .branch.no { border-left-color: #d62d20; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 14px 0; }
+  th {
+    background: #f0f2f5; padding: 10px 12px; text-align: left; font-weight: 600;
+    color: var(--text-sub); font-size: 12.5px; border-bottom: 2px solid var(--border);
+  }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: #3a3f45; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafbfc; }
+  td.center, th.center { text-align: center; }
+  .badge {
+    display: inline-block; padding: 2px 9px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.red { background: #ffe3e3; color: var(--l2); }
+  .badge.yellow { background: var(--l3-bg); color: var(--l3); }
+  .badge.blue { background: var(--l4-bg); color: var(--l4); }
+  .badge.green { background: var(--l1-bg); color: var(--l1); }
+  .badge.gray { background: #eef0f2; color: #555b63; }
+
+  .code-block {
+    background: var(--code-bg); border-radius: 10px; overflow: hidden;
+    margin: 14px 0; border: 1px solid #1a1d21;
+  }
+  .code-head {
+    background: #21252b; padding: 8px 14px; font-size: 11.5px; color: #9aa4b0;
+    display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #1a1d21;
+  }
+  .code-head .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5f56; }
+  .code-head .dot.y { background: #ffbd2e; }
+  .code-head .dot.g { background: #27c93f; }
+  .code-head .fname { margin-left: 6px; }
+  pre {
+    padding: 14px 16px; overflow-x: auto;
+    font-family: "SFMono-Regular", Consolas, "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.75; color: var(--code-text);
+  }
+  .c-cmt { color: #6a8a6a; }
+  .c-key { color: #ff7b72; }
+  .c-str { color: #a5d6ff; }
+  .c-num { color: #79c0ff; }
+  .c-type { color: #ffa657; }
+  .c-fn { color: #d2a8ff; }
+  .c-add { background: rgba(30,123,60,.28); display: block; }
+  .c-del { background: rgba(214,45,32,.22); display: block; }
+
+  .note {
+    border-radius: 10px; padding: 14px 18px; margin: 16px 0; font-size: 13.5px;
+    display: flex; gap: 12px; align-items: flex-start;
+  }
+  .note .ico { font-size: 16px; flex-shrink: 0; line-height: 1.5; }
+  .note.good { background: var(--l1-bg); border-left: 4px solid var(--l1); color: #14562a; }
+  .note.warn { background: var(--l3-bg); border-left: 4px solid #f2a900; color: #6b5100; }
+  .note.danger { background: var(--l2-bg); border-left: 4px solid #d62d20; color: #7a1a12; }
+  .note.info { background: var(--l4-bg); border-left: 4px solid #2f81f7; color: #14407f; }
+  .note b { font-weight: 700; }
+
+  .kv { margin: 14px 0; }
+  .kv-row {
+    display: flex; align-items: stretch; border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; margin-bottom: 10px;
+  }
+  .kv-row .no {
+    width: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; color: #fff;
+  }
+  .kv-row .info { flex: 1; padding: 12px 16px; }
+  .kv-row .info .t { font-size: 14px; font-weight: 700; margin-bottom: 3px; font-family: Consolas, monospace; }
+  .kv-row .info .d { font-size: 12.5px; color: #5b6b7f; }
+  .kv-row .tag { display: flex; align-items: center; padding-right: 16px; }
+
+  .check-item {
+    display: flex; gap: 12px; padding: 11px 14px; border-radius: 8px;
+    background: #fafbfc; border: 1px solid var(--border); margin-bottom: 8px;
+    font-size: 13px; align-items: flex-start;
+  }
+  .check-item .box {
+    width: 18px; height: 18px; border: 2px solid #c7ccd4; border-radius: 4px;
+    flex-shrink: 0; margin-top: 1px;
+  }
+  .check-item .txt { flex: 1; }
+  .check-item .txt b { display: block; margin-bottom: 2px; }
+  .check-item .txt span { color: #6b7280; font-size: 12.5px; }
+
+  .final {
+    background: linear-gradient(135deg, #1f2329, #2b2f36); color: #e6edf3;
+    border-radius: 12px; padding: 26px 28px;
+  }
+  .final h2 { color: #fff; font-size: 18px; margin-bottom: 14px; }
+  .final ul { color: #c7ccd4; font-size: 13.5px; margin-left: 20px; }
+  .final li { margin-bottom: 9px; }
+  .final b { color: #ff9b8f; }
+
+  footer { text-align: center; color: var(--text-sub); font-size: 12px; margin-top: 30px; }
+
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    nav.toc { position: static; width: 100%; max-height: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>JWT 无状态登录 + Redis Token 白名单</h1>
+  <div class="sub">在保留 JWT 验签的前提下，让 token 可以被主动作废、被踢下线、被即时禁用</div>
+  <div class="meta">
+    <span>白名单校验</span>
+    <span>3 个 Redis Key</span>
+    <span>4 处代码改造</span>
+    <span>请求零查库</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <h3>目录</h3>
+    <a href="#concept" class="g">① 概念澄清：这算不算有状态</a>
+    <a href="#compare" class="b">② 白名单 / 黑名单 / Session 对比</a>
+    <a href="#keys" class="y">③ Redis 数据结构设计</a>
+    <a href="#login" class="g">④ 登录链路</a>
+    <a href="#request" class="g">⑤ 请求校验链路</a>
+    <a href="#logout" class="r">⑥ 登出与强制下线链路</a>
+    <a href="#code" class="b">⑦ 四处代码改造</a>
+    <a href="#traps" class="r">⑧ 四个必须注意的坑</a>
+    <a href="#verify" class="y">⑨ 验证清单</a>
+    <a href="#summary" class="d">⑩ 总结</a>
+  </nav>
+
+  <main>
+
+    <!-- ===== 1 概念 ===== -->
+    <section id="concept">
+      <h2>① 概念澄清：加了 Redis 还算无状态吗</h2>
+      <div class="lead">先把这个说清楚，否则后面所有讨论都会绕晕。</div>
+
+      <p>你现在的实现是<b>纯无状态</b>：<code class="inline">JwtAuthenticationFilter.java:39</code> 调用
+      <code class="inline">JwtUtil.parseToken(token)</code> 验签通过，就认为请求合法，服务端不保存任何东西。</p>
+
+      <p>把 token 存进 Redis 之后，性质变成<b>「有状态 JWT」</b>，也叫 <b>Token 白名单</b>：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">放行条件</span></div>
+<pre>JWT 验签通过   <span class="c-key">AND</span>   Redis 里存在这个 token   <span class="c-key">=</span>   才放行</pre>
+      </div>
+
+      <p><b>不是退回 Session。</b>两者的关键差别：</p>
+
+      <table>
+        <thead><tr><th style="width:22%">维度</th><th style="width:39%">传统 Session</th><th style="width:39%">JWT + Redis 白名单</th></tr></thead>
+        <tbody>
+          <tr><td>客户端携带</td><td>JSESSIONID（随机串，无信息）</td><td>JWT（自带 userId、过期时间）</td></tr>
+          <tr><td>服务端查找</td><td>必须查存储才知道是谁</td><td><b>先验签拿到 userId</b>，Redis 只做「是否仍然有效」的判定</td></tr>
+          <tr><td>Redis 挂掉</td><td>所有人登录失效</td><td>可降级为纯验签继续服务</td></tr>
+          <tr><td>能否主动踢人</td><td>能</td><td>能（这正是加 Redis 的目的）</td></tr>
+        </tbody>
+      </table>
+
+      <div class="note info">
+        <span class="ico">💡</span>
+        <div><b>一句话：</b>验签仍然是无状态的（不查库、可水平扩展），只是额外加了一次 Redis 白名单查询。
+        你付出的是一次 0.1ms 级的 Redis 查询，换来的是 4 个原本做不到的能力。</div>
+      </div>
+
+      <h3>加 Redis 前后能做什么</h3>
+      <table>
+        <thead><tr><th style="width:34%">能力</th><th class="center" style="width:16%">纯 JWT</th><th class="center" style="width:22%">JWT + 白名单</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>用户主动登出</td><td class="center"><span class="badge red">做不到</span></td><td class="center"><span class="badge green">可以</span></td><td>只能前端删本地 token，服务端眼里它依然合法</td></tr>
+          <tr><td>管理员踢人下线</td><td class="center"><span class="badge red">做不到</span></td><td class="center"><span class="badge green">可以</span></td><td>删掉 Redis key 即可，下一次请求立刻 401</td></tr>
+          <tr><td>禁用用户即时生效</td><td class="center"><span class="badge yellow">要等过期</span></td><td class="center"><span class="badge green">立即</span></td><td>你系统有 <code class="inline">status=1</code> 禁用逻辑，这是刚需</td></tr>
+          <tr><td>改密码强制重登</td><td class="center"><span class="badge red">做不到</span></td><td class="center"><span class="badge green">可以</span></td><td>旧 token 最多存活到过期时间</td></tr>
+          <tr><td>单点登录（一号一处）</td><td class="center"><span class="badge red">做不到</span></td><td class="center"><span class="badge green">可以</span></td><td>靠反向索引覆盖旧 token</td></tr>
+          <tr><td>水平扩展多实例</td><td class="center"><span class="badge green">天然支持</span></td><td class="center"><span class="badge green">支持</span></td><td>Redis 共享，无需粘性会话</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ===== 2 方案对比 ===== -->
+    <section id="compare">
+      <h2>② 三种方案对比：白名单 / 黑名单 / Session</h2>
+      <div class="lead">「存 token」有两种存法，方向完全相反，选错会白写一遍。</div>
+
+      <table>
+        <thead><tr><th style="width:16%">方案</th><th style="width:26%">Redis 存什么</th><th style="width:30%">优点</th><th style="width:28%">缺点</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>白名单</b><br><span class="badge green">推荐</span></td>
+            <td>有效 token 的集合<br><code class="inline">token → userId</code></td>
+            <td>登出立即生效、可踢人、可单点登录、语义直观</td>
+            <td>每个 token 都占内存；Redis 是强依赖</td>
+          </tr>
+          <tr>
+            <td><b>黑名单</b></td>
+            <td>已作废 token 的集合<br><code class="inline">token → 1</code></td>
+            <td>写入量小；Redis 丢数据影响小</td>
+            <td>改密码、禁用用户<b>无法即时生效</b>；需保留到原 token 过期</td>
+          </tr>
+          <tr>
+            <td><b>纯 Session</b></td>
+            <td>sessionId → 用户信息</td>
+            <td>实现最简单</td>
+            <td>放弃 JWT 自包含优势，每次都要查存储</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><b>为什么给你推荐白名单：</b>你项目里 <code class="inline">LoginUser.isEnabled()</code> 依赖
+        <code class="inline">user.getStatus() == 1</code>，管理员禁用账号是真实需求。黑名单方案下，
+        被禁用的用户手里的 token 依然能用到过期，这个漏洞在答辩时很容易被问到。</div>
+      </div>
+    </section>
+
+    <!-- ===== 3 数据结构 ===== -->
+    <section id="keys">
+      <h2>③ Redis 数据结构设计（3 个 Key）</h2>
+      <div class="lead">两个索引 + 一份用户信息缓存，一次登录全部写入。</div>
+
+      <div class="kv">
+        <div class="kv-row">
+          <div class="no" style="background:var(--l1)">1</div>
+          <div class="info">
+            <div class="t">coal:login:token:{token}  →  userId</div>
+            <div class="d">主索引。过滤器每次请求查它，存在即有效。TTL = 2h（与 JWT 过期时间一致）</div>
+          </div>
+          <div class="tag"><span class="badge green">String</span></div>
+        </div>
+        <div class="kv-row">
+          <div class="no" style="background:var(--l3)">2</div>
+          <div class="info">
+            <div class="t">coal:login:user:{userId}  →  token</div>
+            <div class="d">反向索引。踢人时凭 userId 找到该用户的 token 再删掉。TTL = 2h</div>
+          </div>
+          <div class="tag"><span class="badge yellow">String</span></div>
+        </div>
+        <div class="kv-row">
+          <div class="no" style="background:var(--l4)">3</div>
+          <div class="info">
+            <div class="t">coal:login:user:{userId}  →  SysUser JSON</div>
+            <div class="d">用户信息缓存（与第 2 个 key 同一个 key 名，改存对象）——见下方说明</div>
+          </div>
+          <div class="tag"><span class="badge blue">Hash / JSON</span></div>
+        </div>
+      </div>
+
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><b>第 2、3 个 key 不能同名。</b>上面写成同一个前缀是示意，实际必须分开，否则会互相覆盖。
+        推荐：<code class="inline">coal:login:token:{userId}</code> 存 token，
+        <code class="inline">coal:login:user:{userId}</code> 存用户信息。</div>
+      </div>
+
+      <h3>修正后的最终 Key 规划</h3>
+      <table>
+        <thead><tr><th style="width:36%">Key</th><th style="width:18%">Value</th><th class="center" style="width:12%">TTL</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">coal:login:token:{token}</code></td><td>userId</td><td class="center">2h</td><td>白名单校验（每次请求）</td></tr>
+          <tr><td><code class="inline">coal:login:user:{userId}</code></td><td>token</td><td class="center">2h</td><td>反向索引，踢人 / 单点登录</td></tr>
+          <tr><td><code class="inline">coal:user:info:{userId}</code></td><td>SysUser JSON</td><td class="center">2h</td><td>用户信息缓存，替代每请求查库</td></tr>
+        </tbody>
+      </table>
+
+      <div class="note good">
+        <span class="ico">✅</span>
+        <div><b>为什么值类型用 String 而不是 Hash：</b>这三个 key 都是「一个字符串对一个字符串」，
+        用 Hash 反而多一层字段管理。保持扁平最简单，也方便 <code class="inline">redis-cli</code> 直接看。</div>
+      </div>
+    </section>
+
+    <!-- ===== 4 登录链路 ===== -->
+    <section id="login">
+      <h2>④ 登录链路</h2>
+      <div class="lead">认证通过后，签发 token 的同时把三份数据一次性写进 Redis。</div>
+
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">1</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">AuthenticationManager 认证</div>
+            <div class="sd">你现有的 <code class="inline">AuthService.java:42</code>，走 UserDetailsService + BCrypt 比对，不变。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">2</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">查角色编码 + 菜单路由</div>
+            <div class="sd"><code class="inline">AuthService.java:57</code> 查 SysRole、<code class="inline">:64</code> 查菜单 path，用于返回给前端渲染侧边栏。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l3)">3</div>
+          <div class="arrow" style="background:var(--l3-bd)"></div>
+          <div class="body">
+            <div class="st">读取过期时长（字典驱动）</div>
+            <div class="sd">
+              <code class="inline">int expireHours = sysDictService.getParamAsInt("jwt_expire_hours", 2);</code><br>
+              这一行是<b>整个方案的锚点</b>：JWT 过期时间和 Redis TTL 必须都用它。
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">4</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">签发 JWT</div>
+            <div class="sd"><code class="inline">JwtUtil.generateToken(username, userId, expireHours)</code>，token 自包含 userId，不变。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">5</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">【新增】写 Redis 三份数据</div>
+            <div class="sd">
+              <span class="branch yes"><span class="cond">① token → userId</span> <span class="act">白名单主索引</span></span>
+              <span class="branch yes"><span class="cond">② userId → token</span> <span class="act">反向索引，用于踢人</span></span>
+              <span class="branch yes"><span class="cond">③ userId → SysUser</span> <span class="act">用户信息缓存，密码字段置空</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">6</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">返回 LoginResponse</div>
+            <div class="sd">token + userInfo（含 menus），前端存 localStorage，不变。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 5 请求链路 ===== -->
+    <section id="request">
+      <h2>⑤ 请求校验链路（每个 API 请求都走）</h2>
+      <div class="lead">这是收益最大的地方：改造后一次请求 0 次 SQL。</div>
+
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">1</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">取 Authorization 头</div>
+            <div class="sd">没有 <code class="inline">Bearer </code> 前缀 → 直接放行给 Security 链，由 entryPoint 返回 401。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">2</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">JWT 验签，取出 userId</div>
+            <div class="sd">验签失败（篡改、过期、格式错）→ clearContext → 401。这一步完全不碰 Redis。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">3</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">【新增】查 Redis 白名单</div>
+            <div class="sd">
+              <span class="branch yes"><span class="cond">存在</span> <span class="act">→ 继续第 4 步</span></span>
+              <span class="branch no"><span class="cond">不存在</span> <span class="act">→ 已登出 / 被踢 / 已过期 → clearContext → 401</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">4</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">【优化】用户信息从 Redis 取</div>
+            <div class="sd">
+              原来是每次 <code class="inline">sysUserMapper.selectById(userId)</code>（<code class="inline">JwtAuthenticationFilter.java:45</code>），
+              现在改成先查缓存，未命中再查库并回写 —— <b>这一步把每请求 1 次 SQL 降为 0 次</b>。
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">5</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">校验状态并构建 LoginUser</div>
+            <div class="sd">
+              <span class="branch yes"><span class="cond">status == 1</span> <span class="act">→ 构建 LoginUser 放进 SecurityContext</span></span>
+              <span class="branch no"><span class="cond">已禁用 / 不存在</span> <span class="act">→ clearContext</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">6</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">放行到 Controller</div>
+            <div class="sd">后续业务代码用 <code class="inline">AuthUtil.getLoginUser()</code> 取当前用户，完全不受影响。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 6 登出 ===== -->
+    <section id="logout">
+      <h2>⑥ 登出与强制下线链路</h2>
+      <div class="lead">你现在 <code class="inline">AuthController.java:31-37</code> 的 logout 是空壳，注释里写着「JWT 无状态，服务端无需处理」——这正是要补的部分。</div>
+
+      <h3>用户主动登出</h3>
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">1</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">从请求头拿到 token</div>
+            <div class="sd">截掉 <code class="inline">Bearer </code> 前缀。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">2</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">删主索引 + 反向索引</div>
+            <div class="sd">先按 token 反查出 userId，再删 <code class="inline">token:{token}</code> 和 <code class="inline">user:{userId}</code>。
+            两个必须一起删，否则反向索引残留会让踢人逻辑找到已作废的 token。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">3</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body">
+            <div class="st">返回成功</div>
+            <div class="sd">旧 token 下一次请求就会在白名单校验时被拒 → 401。</div>
+          </div>
+        </div>
+      </div>
+
+      <h3>三类「强制下线」的触发点</h3>
+      <table>
+        <thead><tr><th style="width:26%">场景</th><th style="width:26%">在哪个方法里调用</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>管理员禁用账号</td><td>用户状态修改接口</td><td>改完 status 后调 <code class="inline">kickUser(userId)</code>，并把用户信息缓存一起删掉</td></tr>
+          <tr><td>修改密码</td><td><code class="inline">UpdatePasswordDTO</code> 对应的 service</td><td>密码改了旧 token 必须失效，否则存在安全隐患</td></tr>
+          <tr><td>单点登录</td><td><code class="inline">AuthService.login()</code> 写 Redis 之前</td><td>先 <code class="inline">kickUser(userId)</code> 清掉旧 token，再写新的</td></tr>
+        </tbody>
+      </table>
+
+      <div class="note danger">
+        <span class="ico">🔴</span>
+        <div><b>最容易漏的一个：</b>禁用用户时必须<b>同时</b>删 <code class="inline">coal:user:info:{userId}</code>。
+        只删 token 的话，用户重新登录仍会拿到缓存里的旧 status，表现为「禁用不生效」。</div>
+      </div>
+    </section>
+
+    <!-- ===== 7 代码 ===== -->
+    <section id="code">
+      <h2>⑦ 四处代码改造</h2>
+      <div class="lead">前置条件：<code class="inline">spring-boot-starter-data-redis</code> 依赖、<code class="inline">RedisConfig</code>、<code class="inline">application.yaml</code> 的 redis 配置、docker-compose 的 redis 容器（见另一篇缓存接入方案）。</div>
+
+      <h3>改造 1：新建 <code class="inline">security/TokenStore.java</code></h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">TokenStore.java（新建）</span></div>
+<pre><span class="c-key">@Component</span>
+<span class="c-key">public class</span> <span class="c-type">TokenStore</span> {
+
+    <span class="c-key">private final</span> <span class="c-type">StringRedisTemplate</span> redis;   <span class="c-cmt">// 用 String 模板，值都是纯字符串，避免序列化歧义</span>
+
+    <span class="c-key">private static final</span> <span class="c-type">String</span> TOKEN_KEY = <span class="c-str">"coal:login:token:"</span>;   <span class="c-cmt">// token → userId</span>
+    <span class="c-key">private static final</span> <span class="c-type">String</span> USER_KEY  = <span class="c-str">"coal:login:user:"</span>;    <span class="c-cmt">// userId → token</span>
+    <span class="c-key">private static final</span> <span class="c-type">String</span> INFO_KEY  = <span class="c-str">"coal:user:info:"</span>;     <span class="c-cmt">// userId → SysUser JSON</span>
+
+    <span class="c-key">public</span> <span class="c-fn">TokenStore</span>(<span class="c-type">StringRedisTemplate</span> redis) {
+        <span class="c-key">this</span>.redis = redis;
+    }
+
+    <span class="c-cmt">/** 登录成功：写白名单主索引 + 反向索引 */</span>
+    <span class="c-key">public void</span> <span class="c-fn">save</span>(<span class="c-type">String</span> token, <span class="c-type">Long</span> userId, <span class="c-type">Duration</span> ttl) {
+        redis.opsForValue().set(TOKEN_KEY + token, <span class="c-type">String</span>.valueOf(userId), ttl);
+        redis.opsForValue().set(USER_KEY + userId, token, ttl);
+    }
+
+    <span class="c-cmt">/** 校验用：不存在或已过期返回 null */</span>
+    <span class="c-key">public</span> <span class="c-type">Long</span> <span class="c-fn">getUserId</span>(<span class="c-type">String</span> token) {
+        <span class="c-type">String</span> v = redis.opsForValue().get(TOKEN_KEY + token);
+        <span class="c-key">return</span> v == <span class="c-key">null</span> ? <span class="c-key">null</span> : <span class="c-type">Long</span>.valueOf(v);
+    }
+
+    <span class="c-cmt">/** 登出：两个 key 必须一起删 */</span>
+    <span class="c-key">public void</span> <span class="c-fn">remove</span>(<span class="c-type">String</span> token) {
+        <span class="c-type">Long</span> userId = getUserId(token);
+        redis.delete(TOKEN_KEY + token);
+        <span class="c-key">if</span> (userId != <span class="c-key">null</span>) {
+            <span class="c-type">String</span> cur = redis.opsForValue().get(USER_KEY + userId);
+            <span class="c-key">if</span> (token.equals(cur)) {
+                redis.delete(USER_KEY + userId);
+            }
+        }
+    }
+
+    <span class="c-cmt">/** 强制下线：禁用用户、改密码、单点登录、管理员踢人 */</span>
+    <span class="c-key">public void</span> <span class="c-fn">kickUser</span>(<span class="c-type">Long</span> userId) {
+        <span class="c-type">String</span> token = redis.opsForValue().get(USER_KEY + userId);
+        <span class="c-key">if</span> (token != <span class="c-key">null</span>) {
+            redis.delete(TOKEN_KEY + token);
+        }
+        redis.delete(USER_KEY + userId);
+        redis.delete(INFO_KEY + userId);   <span class="c-cmt">// 用户信息缓存一起清，否则禁用不生效</span>
+    }
+}</pre>
+      </div>
+
+      <h3>改造 2：<code class="inline">AuthService.java:73-75</code> —— 签发后写 Redis</h3>
+      <p>字段上补两个（类上有 <code class="inline">@RequiredArgsConstructor</code>，加 <code class="inline">final</code> 即可自动注入）：</p>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">AuthService.java · 字段区</span></div>
+<pre><span class="c-key">private final</span> <span class="c-type">TokenStore</span> tokenStore;
+<span class="c-key">private final</span> <span class="c-type">StringRedisTemplate</span> redisTemplate;</pre>
+      </div>
+
+      <p>签发 token 那段改成：</p>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">AuthService.java · login() 片段</span></div>
+<pre><span class="c-key">int</span> expireHours = sysDictService.getParamAsInt(<span class="c-str">"jwt_expire_hours"</span>, <span class="c-num">2</span>);
+<span class="c-type">String</span> token = JwtUtil.generateToken(user.getUsername(), user.getId(), expireHours);
+
+<span class="c-type">Duration</span> ttl = <span class="c-type">Duration</span>.ofHours(expireHours);   <span class="c-cmt">// ★ 必须与 JWT 过期时间同源</span>
+tokenStore.save(token, user.getId(), ttl);          <span class="c-cmt">// ★ 白名单 + 反向索引</span>
+
+user.setPassword(<span class="c-key">null</span>);                             <span class="c-cmt">// ★ 密码哈希绝不能进 Redis</span>
+redisTemplate.opsForValue().set(<span class="c-str">"coal:user:info:"</span> + user.getId(), user, ttl);</pre>
+      </div>
+
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><b>注意：</b><code class="inline">user.setPassword(null)</code> 会改到内存里的实体。
+        如果后面还要用这个 user 对象做别的事（比如再更新一次库），要先拷贝一份。
+        更稳妥的写法是构造一个精简的 <code class="inline">LoginUserInfo</code> 存进去。</div>
+      </div>
+
+      <h3>改造 3：<code class="inline">JwtAuthenticationFilter.java:36-62</code> —— 加白名单校验</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">JwtAuthenticationFilter.java</span></div>
+<pre><span class="c-key">@Override</span>
+<span class="c-key">protected void</span> <span class="c-fn">doFilterInternal</span>(<span class="c-type">HttpServletRequest</span> request,
+                                <span class="c-key">@NonNull</span> <span class="c-type">HttpServletResponse</span> response,
+                                <span class="c-key">@NonNull</span> <span class="c-type">FilterChain</span> filterChain)
+        <span class="c-key">throws</span> <span class="c-type">ServletException</span>, <span class="c-type">IOException</span> {
+
+    <span class="c-type">String</span> header = request.getHeader(<span class="c-str">"Authorization"</span>);
+
+    <span class="c-key">if</span> (header != <span class="c-key">null</span> &amp;&amp; header.startsWith(<span class="c-str">"Bearer "</span>)) {
+        <span class="c-type">String</span> token = header.substring(<span class="c-num">7</span>);
+        <span class="c-key">try</span> {
+            <span class="c-type">Claims</span> claims = JwtUtil.parseToken(token);
+            <span class="c-type">Long</span> userId = claims.get(<span class="c-str">"userId"</span>, <span class="c-type">Long</span>.class);
+
+            <span class="c-cmt">// ===== 新增：白名单校验 =====</span>
+            <span class="c-key">if</span> (tokenStore.getUserId(token) == <span class="c-key">null</span>) {
+                <span class="c-cmt">// 已登出 / 被踢下线 / Redis 中已过期</span>
+                SecurityContextHolder.<span class="c-fn">clearContext</span>();
+                filterChain.doFilter(request, response);
+                <span class="c-key">return</span>;
+            }
+
+            <span class="c-cmt">// ===== 改造：用户信息优先走缓存，替代原来的 selectById =====</span>
+            <span class="c-type">SysUser</span> user = <span class="c-fn">loadUser</span>(userId);
+
+            <span class="c-key">if</span> (user != <span class="c-key">null</span> &amp;&amp; user.getStatus() != <span class="c-key">null</span> &amp;&amp; user.getStatus() == <span class="c-num">1</span>) {
+                <span class="c-type">LoginUser</span> loginUser = <span class="c-key">new</span> <span class="c-fn">LoginUser</span>(user, <span class="c-type">Collections</span>.emptyList());
+                <span class="c-type">UsernamePasswordAuthenticationToken</span> authentication =
+                        <span class="c-key">new</span> <span class="c-fn">UsernamePasswordAuthenticationToken</span>(
+                                loginUser, <span class="c-key">null</span>, loginUser.getAuthorities());
+                authentication.setDetails(
+                        <span class="c-key">new</span> <span class="c-fn">WebAuthenticationDetailsSource</span>().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            } <span class="c-key">else</span> {
+                SecurityContextHolder.<span class="c-fn">clearContext</span>();
+            }
+        } <span class="c-key">catch</span> (<span class="c-type">Exception</span> e) {
+            SecurityContextHolder.<span class="c-fn">clearContext</span>();
+        }
+    }
+
+    filterChain.doFilter(request, response);
+}
+
+<span class="c-cmt">/** 先查 Redis，未命中查库并回写 */</span>
+<span class="c-key">private</span> <span class="c-type">SysUser</span> <span class="c-fn">loadUser</span>(<span class="c-type">Long</span> userId) {
+    <span class="c-type">String</span> key = <span class="c-str">"coal:user:info:"</span> + userId;
+    <span class="c-type">Object</span> cached = redisTemplate.opsForValue().get(key);
+    <span class="c-key">if</span> (cached <span class="c-key">instanceof</span> <span class="c-type">SysUser</span> u) {
+        <span class="c-key">return</span> u;
+    }
+    <span class="c-type">SysUser</span> user = sysUserMapper.selectById(userId);
+    <span class="c-key">if</span> (user != <span class="c-key">null</span>) {
+        user.setPassword(<span class="c-key">null</span>);
+        redisTemplate.opsForValue().set(key, user, <span class="c-type">Duration</span>.ofMinutes(<span class="c-num">30</span>));
+    }
+    <span class="c-key">return</span> user;
+}</pre>
+      </div>
+
+      <h3>改造 4：<code class="inline">AuthController.java:31-37</code> —— 填上 logout</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">AuthController.java</span></div>
+<pre><span class="c-key">@PostMapping</span>(<span class="c-str">"/logout"</span>)
+<span class="c-key">public</span> <span class="c-type">Result</span>&lt;<span class="c-type">Void</span>&gt; <span class="c-fn">logout</span>(
+        <span class="c-key">@RequestHeader</span>(value = <span class="c-str">"Authorization"</span>, required = <span class="c-key">false</span>) <span class="c-type">String</span> header) {
+
+    <span class="c-key">if</span> (header != <span class="c-key">null</span> &amp;&amp; header.startsWith(<span class="c-str">"Bearer "</span>)) {
+        tokenStore.remove(header.substring(<span class="c-num">7</span>));   <span class="c-cmt">// 删 Redis，token 立即作废</span>
+    }
+    <span class="c-key">return</span> <span class="c-type">Result</span>.success(<span class="c-str">"退出成功"</span>, <span class="c-key">null</span>);
+}</pre>
+      </div>
+
+      <p><code class="inline">SecurityConfig.java:52-55</code> 无需改动：<code class="inline">/api/auth/logout</code> 不在白名单里，本身就要求已认证。</p>
+
+      <h3>改动量汇总</h3>
+      <table>
+        <thead><tr><th style="width:34%">文件</th><th style="width:20%">改动类型</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">security/TokenStore.java</code></td><td><span class="badge green">新建</span></td><td>约 55 行，token 读写门面</td></tr>
+          <tr><td><code class="inline">service/AuthService.java</code></td><td><span class="badge yellow">改 2 处</span></td><td>2 个字段 + 登录方法尾部 4 行</td></tr>
+          <tr><td><code class="inline">security/JwtAuthenticationFilter.java</code></td><td><span class="badge yellow">改 2 处</span></td><td>加白名单判断 + 新增 loadUser 方法</td></tr>
+          <tr><td><code class="inline">controller/AuthController.java</code></td><td><span class="badge yellow">改 1 处</span></td><td>logout 从空壳变成真删除</td></tr>
+          <tr><td><code class="inline">SecurityConfig / LoginUser / JwtUtil</code></td><td><span class="badge gray">不动</span></td><td>完全复用</td></tr>
+          <tr><td>前端 Vue</td><td><span class="badge gray">不动</span></td><td>已调 logout 接口，行为自动生效</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ===== 8 坑 ===== -->
+    <section id="traps">
+      <h2>⑧ 四个必须注意的坑</h2>
+      <div class="lead">这四条是这类方案上线后最常见的翻车点，每条都对应一个具体现象。</div>
+
+      <h3>坑 1：TTL 与 JWT 过期时间不一致</h3>
+      <table>
+        <thead><tr><th style="width:30%">配置情况</th><th style="width:34%">现象</th><th>结论</th></tr></thead>
+        <tbody>
+          <tr><td>Redis TTL <b>&lt;</b> JWT 有效期</td><td>用户明明没过期，突然 401 被踢下线</td><td><span class="badge red">错误</span> 最常见</td></tr>
+          <tr><td>Redis TTL <b>&gt;</b> JWT 有效期</td><td>能跑，但白名单白白多占内存</td><td><span class="badge yellow">可接受</span></td></tr>
+          <tr><td>两者<b>同源</b>（都用 <code class="inline">jwt_expire_hours</code>）</td><td>行为一致，符合预期</td><td><span class="badge green">正确</span></td></tr>
+        </tbody>
+      </table>
+      <p>所以代码里必须写成 <code class="inline">Duration ttl = Duration.ofHours(expireHours)</code>，<b>不要另写一个常量</b>。</p>
+
+      <h3>坑 2：Redis 宕机没有降级策略</h3>
+      <p>Redis 挂了之后，白名单查询抛异常，被 <code class="inline">catch</code> 吞掉 → <code class="inline">clearContext</code> → <b>全站 401，谁也登不进去</b>。必须提前选一个策略：</p>
+      <table>
+        <thead><tr><th style="width:24%">策略</th><th style="width:34%">行为</th><th>适用</th></tr></thead>
+        <tbody>
+          <tr><td><b>安全优先</b></td><td>直接拒绝，所有人重新登录</td><td>金融、后台管理，能接受短暂不可用</td></tr>
+          <tr><td><b>可用优先</b><br><span class="badge green">推荐你的场景</span></td><td>捕获 Redis 异常 → 降级为纯 JWT 验签 + 打 ERROR 日志</td><td>内部业务系统，可用性优先</td></tr>
+        </tbody>
+      </table>
+      <p>降级写法是在 catch 里加一个标志位判断：连接异常时跳过白名单，但<b>验签仍然执行</b>，安全性不会比改造前更差。</p>
+
+      <h3>坑 3：密码哈希被写进 Redis</h3>
+      <p><code class="inline">SysUser</code> 里有 <code class="inline">password</code> 字段（BCrypt 哈希）。直接序列化整个实体存进去，等于把密码哈希落到第二个存储里。
+      一旦 Redis 被未授权访问（默认密码、暴露端口），攻击面直接翻倍。</p>
+      <ul>
+        <li>存之前 <code class="inline">setPassword(null)</code></li>
+        <li>或者只存 <code class="inline">LoginUserInfo</code>（id / username / realName / roleCode / menus），本来就不含密码</li>
+      </ul>
+
+      <h3>坑 4：只删 token 不删用户信息缓存</h3>
+      <div class="note danger">
+        <span class="ico">🔴</span>
+        <div>禁用用户时如果只删了 <code class="inline">coal:login:token:{token}</code>，用户在 30 分钟内重新登录，
+        过滤器读到的仍是缓存里 <code class="inline">status = 1</code> 的旧对象 → <b>禁用看起来完全没生效</b>。
+        <code class="inline">kickUser()</code> 里必须三删：token、反向索引、用户信息。<div></div></div>
+      </div>
+
+      <h3>补充：token 作 key 太长怎么办</h3>
+      <p>JWT 一般 200 字符左右，直接当 key 会让 <code class="inline">KEYS *</code> 输出很难看，<code class="inline">MONITOR</code> 日志也很吵。优化方式是存
+      <code class="inline">SHA-256(token)</code> 的十六进制串（固定 64 字符），保存和查询两处统一做摘要即可。属于可选优化，不影响正确性。</p>
+    </section>
+
+    <!-- ===== 9 验证 ===== -->
+    <section id="verify">
+      <h2>⑨ 验证清单</h2>
+      <div class="lead">按顺序做完这 7 条，整套链路就算跑通了。</div>
+
+      <div class="check-item"><div class="box"></div><div class="txt"><b>1. 登录后 Redis 里有 3 个 key</b><span><code class="inline">KEYS coal:login:*</code> 和 <code class="inline">KEYS coal:user:info:*</code> 各能看到对应记录</span></div></div>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>2. TTL 与 jwt_expire_hours 一致</b><span><code class="inline">TTL coal:login:token:eyJ...</code> 返回值 ≈ 7200，不是 -1（-1 表示没设过期，内存会一直涨）</span></div></div>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>3. 带 token 请求接口正常返回</b><span>任意业务接口 200，且日志里该请求没有出现 SELECT 用户表的 SQL</span></div></div>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>4. 调 logout 后两个 key 同时消失</b><span>再拿旧 token 请求 → 401「未认证或登录已过期」</span></div></div>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>5. 手动 DEL 主索引后立即失效</b><span><code class="inline">DEL coal:login:token:{token}</code> → 下一次请求 401，模拟被踢</span></div></div>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>6. 禁用用户立即生效</b><span>改 status=0 → 调 kickUser → 用户下一次请求 401，且重新登录被拒</span></div></div>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>7. 重启 backend 后旧 token 仍然可用</b><span>证明状态在 Redis 而不在 JVM 内存里，多实例部署才能共享</span></div></div>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">命令行验证</span></div>
+<pre>docker exec -it coal-redis redis-cli -a <span class="c-num">123456</span>
+
+<span class="c-num">127.0.0.1</span>:6379&gt; KEYS coal:*
+<span class="c-num">1</span>) <span class="c-str">"coal:login:token:eyJhbGciOiJIUzI1NiJ9..."</span>
+<span class="c-num">2</span>) <span class="c-str">"coal:login:user:1"</span>
+<span class="c-num">3</span>) <span class="c-str">"coal:user:info:1"</span>
+
+<span class="c-num">127.0.0.1</span>:6379&gt; TTL coal:login:token:eyJhbGciOiJIUzI1NiJ9...
+(integer) <span class="c-num">7198</span>          <span class="c-cmt"># 约 2 小时，符合预期</span>
+
+<span class="c-num">127.0.0.1</span>:6379&gt; GET coal:login:user:1
+<span class="c-str">"eyJhbGciOiJIUzI1NiJ9..."</span>   <span class="c-cmt"># 反向索引，踢人时用</span></pre>
+      </div>
+    </section>
+
+    <!-- ===== 10 总结 ===== -->
+    <section id="summary">
+      <h2>⑩ 总结</h2>
+
+      <div class="final">
+        <h2>五条核心结论</h2>
+        <ul>
+          <li><b>不是「无状态改有状态」，是「验签 + 白名单」两层。</b>JWT 仍然自包含、可水平扩展，Redis 只负责回答「这个 token 还有效吗」。</li>
+          <li><b>选白名单，不选黑名单。</b>你的系统有禁用用户需求，只有白名单能让禁用即时生效。</li>
+          <li><b>TTL 必须与 <code style="color:#a5d6ff">jwt_expire_hours</code> 同源。</b>两个过期时间不一致，就会出现「没过期却被踢」或「过期了还能用」。</li>
+          <li><b>顺手把每请求一次查库干掉。</b>过滤器里用户信息也走缓存，改造后一次请求 0 次 SQL，这是比登出更实在的收益。</li>
+          <li><b>三删要点：</b>登出删 2 个 key，踢人删 3 个 key（token / 反向索引 / 用户信息）。少删一个就会出现「禁用不生效」或「踢了还能登」。</li>
+        </ul>
+      </div>
+
+      <h3 style="margin-top:24px">为什么值得做</h3>
+      <p>纯 JWT 的短板是「签发后无法收回」，这在内网管理系统里是硬伤：员工离职、账号被盗、管理员误操作，
+      都只能等 token 自然过期。加一层 Redis 白名单，用 55 行新代码 + 4 处小改动，把这个短板补上，
+      同时白拿一个「请求零查库」的性能收益。</p>
+
+      <p>这也是绝大多数生产系统的真实做法 —— <b>纯无状态 JWT 更多存在于教程里，真实项目基本都是 JWT + 服务端 token 存储的混合模式</b>。</p>
+
+      <div class="note info">
+        <span class="ico">📌</span>
+        <div><b>与其他文档的关系：</b>本方案是「缓存层接入 Redis」的一个具体场景。
+        前置的依赖、配置、容器部分见缓存接入方案；缓存三防（穿透 / 击穿 / 雪崩）与双写一致性见《并发处理四层架构》。</div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  煤炭销售管理系统 · 技术方案文档 &nbsp;|&nbsp; JWT 无状态登录 + Redis Token 白名单
+</footer>
+
+</body>
+</html>

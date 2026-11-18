@@ -17,6 +17,13 @@ const routes = [
         component: () => import('../views/dashboard/HomeView.vue'),
         meta: { title: '工作台' }
       },
+      // ---- 个人中心（所有登录用户可访问，不参与角色菜单过滤） ----
+      {
+        path: 'profile',
+        name: 'Profile',
+        component: () => import('../views/profile/index.vue'),
+        meta: { title: '个人中心' }
+      },
       // ---- 客户与合同 ----
       {
         path: 'biz/customer',

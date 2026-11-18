@@ -183,13 +183,14 @@
       <a href="#mv">13. 移动/重命名 mv</a>
       <a href="#tar">14. 打包/压缩 tar</a>
       <a href="#net">15. 网络与部署专题</a>
-      <a href="#ps">16. 进程管理 ps / kill / top</a>
+      <a href="#ps">16. 进程管理 ps / kill / top / 端口</a>
       <a href="#find">17. 搜索文件 find</a>
       <a href="#grep">18. 文本搜索 grep</a>
       <a href="#cmd">19. 常见命令速查</a>
       <a href="#syntax">20. 命令行语法</a>
       <a href="#tips">21. 报错排查</a>
-      <a href="#next">22. 待补充</a>
+      <a href="#disk">22. 磁盘与存储</a>
+      <a href="#next">23. 待补充</a>
     </nav>
   </aside>
 
@@ -632,7 +633,7 @@ Spring Boot（8080 端口）→ 查数据库
 MySQL（3306 端口）</pre>
     <div class="tip"><strong>访问三条件</strong>：同一局域网（网络通）+ 服务在监听端口 + 防火墙放行端口。三者都满足才能访问。</div>
 
-    <h2 id="ps">16. 进程管理 ps / kill / top</h2>
+    <h2 id="ps">16. 进程管理 ps / kill / top / 端口</h2>
     <h3>查看进程 ps</h3>
     <p><code class="inline">ps -ef</code> 查看当前系统所有进程。</p>
     <pre>ps -ef           <span class="c"># 显示所有进程（全格式）</span>
@@ -658,6 +659,29 @@ kill -9 12345   <span class="c"># 强制结束（-9 强制杀死）</span></pre>
     <pre>top      <span class="c"># 实时看进程和资源占用，按 q 退出</span>
 htop     <span class="c"># 增强版（可能需先安装）</span></pre>
     <p><code class="inline">top</code> 常用快捷键：<code class="inline">q</code> 退出，<code class="inline">k</code> 杀进程（输入 PID），<code class="inline">M</code> 按内存排序，<code class="inline">P</code> 按 CPU 排序。</p>
+
+    <h3>查看端口被哪个进程占用 ss</h3>
+    <p><code class="inline">ss</code> 是查看端口和网络连接的现代命令，最常用 <code class="inline">ss -tlnp</code> 查「哪个进程占了哪个端口」。</p>
+    <pre>ss -tlnp                    <span class="c"># 查看所有监听端口及进程</span>
+ss -tlnp | grep 8080       <span class="c"># 查 8080 端口被谁占用</span>
+ss -tlnp | grep 3306       <span class="c"># 查 MySQL 端口</span></pre>
+    <h4>参数拆解</h4>
+    <table>
+      <tr><th>参数</th><th>含义</th></tr>
+      <tr><td><code>-t</code></td><td>只看 TCP 连接</td></tr>
+      <tr><td><code>-l</code></td><td>只看正在监听（listen）的端口</td></tr>
+      <tr><td><code>-n</code></td><td>用数字显示端口，不做名称解析</td></tr>
+      <tr><td><code>-p</code></td><td>显示占用端口的进程（需 sudo 才看得到进程名）</td></tr>
+    </table>
+    <p>输出里关键信息：<code class="inline">pid=12345</code> 就是进程号，拿到后就能用 <code class="inline">ps</code> / <code class="inline">kill</code> 处理。</p>
+    <pre>ss -tlnp | grep 8080     <span class="c"># 先找到 pid</span>
+ps -ef | grep 12345      <span class="c"># 看进程详情</span>
+kill 12345               <span class="c"># 正常结束（或 kill -9 强制）</span></pre>
+    <h4>其他命令</h4>
+    <pre>netstat -tlnp                <span class="c"># 传统命令，效果一样（新系统需先 yum install net-tools）</span>
+netstat -anp | grep 8080     <span class="c"># -a 包含所有连接，不只是监听</span>
+lsof -i :8080                <span class="c"># 也能查端口被谁占用（需先装 lsof）</span></pre>
+    <div class="tip">部署时发现 <code class="inline">8080</code> 被占、Spring Boot 起不来，<code class="inline">ss -tlnp | grep 8080</code> 一眼定位是哪个旧进程没杀掉。</div>
 
     <h2 id="find">17. 搜索文件 find</h2>
     <p><code class="inline">find</code> 按文件名、类型、大小、时间等条件搜索文件。</p>
@@ -820,14 +844,125 @@ ls --help  <span class="c"># 查看帮助</span></pre>
     </ul>
     <div class="tip">排查方法：用 <code class="inline">命令 --help</code> 或 <code class="inline">man 命令</code> 查用法；不确定拼写时按 <code class="inline">Tab</code> 补全。</div>
 
-    <h2 id="next">22. 待补充</h2>
+    <h2 id="disk">22. 磁盘与存储</h2>
+    <p>磁盘命令分三组：<strong>看容量</strong>（<code class="inline">df</code> / <code class="inline">du</code>）、<strong>看设备</strong>（<code class="inline">lsblk</code> / <code class="inline">fdisk</code>）、<strong>挂载管理</strong>（<code class="inline">mount</code> / <code class="inline">umount</code>）。</p>
+
+    <h3>df 看分区剩余空间</h3>
+    <p><code class="inline">df</code>（disk free）按<strong>分区</strong>统计，回答「这个分区还剩多少空间」。</p>
+    <pre>df -h          <span class="c"># 人类可读单位（G/M），最常用</span>
+df -hT         <span class="c"># 同时显示文件系统类型（ext4 / xfs）</span>
+df -i          <span class="c"># 看 inode 使用率（文件数量是否用完）</span></pre>
+    <h4>输出列含义</h4>
+    <table>
+      <tr><th>列</th><th>含义</th></tr>
+      <tr><td><code>Filesystem</code></td><td>分区设备名</td></tr>
+      <tr><td><code>Size</code></td><td>总容量</td></tr>
+      <tr><td><code>Used</code> / <code>Avail</code></td><td>已用 / 可用</td></tr>
+      <tr><td><code>Use%</code></td><td>使用率</td></tr>
+      <tr><td><code>Mounted on</code></td><td>挂载点（<code>/</code> 是系统盘）</td></tr>
+    </table>
+    <div class="warn"><code class="inline">Use%</code> 到 <code class="inline">100%</code> 就是磁盘满了。系统盘 <code class="inline">/</code> 满了会导致服务起不来、日志写不进，是最常见的事故原因之一。</div>
+
+    <h3>du 看目录占用大小</h3>
+    <p><code class="inline">du</code>（disk usage）按<strong>目录</strong>统计，回答「这个目录占了多少」。</p>
+    <pre>du -sh 目录            <span class="c"># 只看该目录总量（-s 汇总，-h 易读）</span>
+du -sh *               <span class="c"># 当前目录下每个子项各占多少</span>
+du -h --max-depth=1    <span class="c"># 只看一层子目录</span>
+du -sh * | sort -h     <span class="c"># 按大小排序，最后几行最大</span></pre>
+    <div class="tip"><strong>df 和 du 的区别</strong>：<code class="inline">df</code> 站在<strong>分区</strong>视角看「还剩多少」，<code class="inline">du</code> 站在<strong>目录</strong>视角看「占了多少」。排查磁盘满时先用 <code class="inline">df</code> 定位是哪个分区，再用 <code class="inline">du</code> 逐层下钻找元凶。</div>
+
+    <h3>lsblk / fdisk 看磁盘设备</h3>
+    <p><code class="inline">lsblk</code>（list block）用树形结构列出磁盘和分区，比 <code class="inline">fdisk</code> 好读。</p>
+    <pre>lsblk            <span class="c"># 树形展示所有磁盘和分区</span>
+lsblk -f         <span class="c"># 同时显示文件系统类型和 UUID</span>
+sudo fdisk -l    <span class="c"># 查看分区表详细信息（需 root）</span></pre>
+    <p>命名规律：<code class="inline">sda</code> 第一块盘、<code class="inline">sdb</code> 第二块；<code class="inline">sda1</code> 是 sda 的第一个分区。虚拟机上常见的 <code class="inline">/dev/mapper/xxx-root</code> 是 LVM 逻辑卷。</p>
+
+    <h3>磁盘满了怎么排查（实战流程）</h3>
+    <pre>df -h                                  <span class="c"># 1. 先看哪个分区满了</span>
+sudo du -sh /* 2&gt;/dev/null | sort -h   <span class="c"># 2. 根目录下逐层找大目录</span>
+sudo du -sh /var/* 2&gt;/dev/null | sort -h  <span class="c"># 3. 对最可疑的目录继续下钻</span>
+find / -size +1G 2&gt;/dev/null           <span class="c"># 4. 直接找大于 1G 的大文件</span></pre>
+    <h4>常见元凶</h4>
+    <table>
+      <tr><th>路径</th><th>说明</th><th>处理</th></tr>
+      <tr><td><code>/var/log</code></td><td>系统和服务日志堆积</td><td>清旧日志，或 <code>journalctl --vacuum-size=200M</code></td></tr>
+      <tr><td><code>/var/lib/docker</code></td><td>镜像、容器层、构建缓存</td><td><code>docker system df</code> 查看后 <code>prune</code></td></tr>
+      <tr><td><code>/tmp</code></td><td>临时文件</td><td>可清理</td></tr>
+      <tr><td><code>/root</code>、<code>/home</code></td><td>用户上传的文件、下载的压缩包</td><td>确认后删除</td></tr>
+    </table>
+    <div class="warn"><strong>经典坑：df 说满了，du 加起来却对不上</strong><br>
+    原因：文件被 <code class="inline">rm</code> 删掉了，但还有进程打开着它，磁盘空间不会释放。<br>
+    排查：<code class="inline">sudo lsof | grep deleted</code>，找到占用进程后重启该进程即可释放。</div>
+
+    <h3>找大文件</h3>
+    <pre>find / -type f -size +1G 2&gt;/dev/null              <span class="c"># 全盘找大于 1G 的文件</span>
+find / -type f -size +100M -exec ls -lh {} \;     <span class="c"># 找到并显示详情（大小+时间）</span>
+du -sh /var/lib/docker/* | sort -h                <span class="c"># Docker 目录逐项看</span></pre>
+
+    <h3>inode 用满（文件数量上限）</h3>
+    <p>有时磁盘还有空间却写不进文件，报 <code class="inline">No space left on device</code>，可能是 <strong>inode 用完</strong>了（inode 记录每个文件的元信息，数量有限）。</p>
+    <pre>df -i          <span class="c"># 看 IUse% 是否 100%</span></pre>
+    <p>典型原因：某目录下有海量小文件（比如日志按秒切分、session 文件堆积）。</p>
+
+    <h3>挂载与卸载 mount / umount</h3>
+    <p>Linux 里磁盘分区必须「挂载」到某个目录上才能访问，U 盘、新磁盘都要先挂载。</p>
+    <pre>mount                              <span class="c"># 查看当前所有挂载</span>
+mount /dev/sdb1 /mnt/data          <span class="c"># 把分区挂载到 /mnt/data</span>
+umount /mnt/data                   <span class="c"># 卸载（写挂载点或设备都行）</span>
+df -h /mnt/data                    <span class="c"># 确认挂载成功</span></pre>
+    <div class="warn"><code class="inline">umount</code> 报 <code class="inline">target is busy</code> 说明有程序正在用这个目录。先 <code class="inline">cd</code> 出去，或用 <code class="inline">lsof +D /mnt/data</code> 找出占用进程。</div>
+    <h4>开机自动挂载 /etc/fstab</h4>
+    <p>手动 <code class="inline">mount</code> 的挂载重启后就没了。要永久生效需写入 <code class="inline">/etc/fstab</code>：</p>
+    <pre>/dev/sdb1  /mnt/data  ext4  defaults  0  0</pre>
+    <p>六个字段：设备、挂载点、文件系统类型、挂载选项、dump 备份、fsck 检查顺序。</p>
+    <div class="warn"><strong>改 fstab 有风险</strong>：写错可能导致系统开不了机。改完先执行 <code class="inline">sudo mount -a</code> 测试，不报错才算配置正确。</div>
+
+    <h3>分区与格式化 mkfs</h3>
+    <pre>sudo fdisk /dev/sdb        <span class="c"># 交互式分区（n 新建，d 删除，w 保存）</span>
+sudo mkfs.ext4 /dev/sdb1   <span class="c"># 格式化为 ext4</span>
+sudo mkfs.xfs /dev/sdb1    <span class="c"># 格式化为 xfs（CentOS 系常用）</span>
+lsblk -f                   <span class="c"># 确认文件系统已写入</span></pre>
+    <div class="warn"><strong>格式化会清空分区所有数据且不可恢复</strong>，执行前务必用 <code class="inline">lsblk</code> 确认设备名没写错（<code class="inline">sdb</code> 和 <code class="inline">sda</code> 只差一个字母，写错就是格式化系统盘）。</div>
+
+    <h3>Docker 占用磁盘（本机项目相关）</h3>
+    <p>用 Docker 部署时，镜像和构建缓存很容易吃掉几十 GB。</p>
+    <pre>docker system df              <span class="c"># 查看镜像/容器/卷/缓存各占多少</span>
+docker system df -v           <span class="c"># 明细（每个镜像多大）</span>
+docker image prune -a         <span class="c"># 清理无标签镜像</span>
+docker builder prune          <span class="c"># 清理构建缓存（构建镜像后经常残留很多）</span>
+docker system prune -a        <span class="c"># 大扫除：清所有未使用镜像+容器+网络+缓存</span></pre>
+    <div class="warn"><code class="inline">docker system prune -a</code> 会删掉所有<strong>没在运行</strong>的容器和镜像。删之前确认 <code class="inline">docker ps -a</code> 里没有还需要的东西。</div>
+    <h4>迁移 Docker 数据目录（磁盘不够时）</h4>
+    <p>默认在 <code class="inline">/var/lib/docker</code>，空间不足时可以改到别的盘：在 <code class="inline">/etc/docker/daemon.json</code> 里加</p>
+    <pre>{
+  "data-root": "/data/docker"
+}</pre>
+    <p>改完 <code class="inline">sudo systemctl restart docker</code> 生效（原数据需手动迁移）。</p>
+
+    <h3>常用命令速查</h3>
+    <table>
+      <tr><th>命令</th><th>作用</th></tr>
+      <tr><td><code>df -h</code></td><td>看各分区剩余空间</td></tr>
+      <tr><td><code>df -i</code></td><td>看 inode 使用率</td></tr>
+      <tr><td><code>du -sh 目录</code></td><td>看目录总占用</td></tr>
+      <tr><td><code>du -sh * | sort -h</code></td><td>目录下各项大小排序</td></tr>
+      <tr><td><code>lsblk</code></td><td>树形看磁盘和分区</td></tr>
+      <tr><td><code>lsblk -f</code></td><td>看分区文件系统类型</td></tr>
+      <tr><td><code>find / -size +1G</code></td><td>找大文件</td></tr>
+      <tr><td><code>mount</code> / <code>umount</code></td><td>挂载 / 卸载</td></tr>
+      <tr><td><code>mount -a</code></td><td>按 fstab 全部挂载（测试用）</td></tr>
+      <tr><td><code>docker system df</code></td><td>看 Docker 磁盘占用</td></tr>
+    </table>
+    <div class="tip"><strong>排查磁盘问题的固定套路</strong>：<code class="inline">df -h</code> 找满的分区 → <code class="inline">du</code> 逐层下钻找大目录 → 清理 → 再 <code class="inline">df -h</code> 确认。如果 df 和 du 结果对不上，查 <code class="inline">lsof | grep deleted</code>。</div>
+
+    <h2 id="next">23. 待补充</h2>
     <div class="todo">
       这里留给后续继续添加的知识点，例如：<br>
       · 文件权限 chmod 详解<br>
       · 管道与重定向进阶<br>
       · Shell 脚本基础<br>
       · 进程管理进阶<br>
-      · 磁盘与挂载<br>
       （想到什么再加进来）
     </div>
 

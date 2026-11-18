@@ -21,10 +21,12 @@ import java.util.Collections;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final SysUserMapper sysUserMapper;
+    private final TokenStore tokenStore;
 
     // 构造器注入（Lombok 或手写都行，下面用手写，和项目现有风格一致）
-    public JwtAuthenticationFilter(SysUserMapper sysUserMapper) {
+    public JwtAuthenticationFilter(SysUserMapper sysUserMapper,TokenStore tokenStore) {
         this.sysUserMapper = sysUserMapper;
+        this.tokenStore =tokenStore;
     }
 
     @Override
@@ -41,6 +43,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // 从 token 里取 userId（生成 token 时用 .claim("userId", userId) 存过）
                 Long userId = claims.get("userId", Long.class);
 
+                // 【白名单校验】Redis 里没有这个 token → 已登出/被踢/过期，直接放行到后续（会被安全链拦成 401）
+                if (tokenStore.getUserId(token) == null) {
+                    SecurityContextHolder.clearContext();
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 // 回查数据库，拿到最新用户状态（同时能校验是否被禁用）
                 SysUser user = sysUserMapper.selectById(userId);
 

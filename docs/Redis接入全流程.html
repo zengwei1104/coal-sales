@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Redis 接入全流程 —— 本地开发到 Linux 部署</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --border: #e4e7ed;
+    --text: #1f2329;
+    --text-sub: #646a73;
+    --l1: #1e7b3c;  --l1-bg: #e6f7ea;  --l1-bd: #a7dfb8;
+    --l2: #a41e11;  --l2-bg: #ffe3e3;  --l2-bd: #f5c2bd;
+    --l3: #8a6500;  --l3-bg: #fff4d6;  --l3-bd: #f0dcae;
+    --l4: #1d5bbf;  --l4-bg: #e3f0ff;  --l4-bd: #b8d0f0;
+    --code-bg: #2b2f36;
+    --code-text: #e6edf3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.7; padding-bottom: 60px;
+  }
+
+  header {
+    background: linear-gradient(135deg, #1f2329 0%, #2b2f36 55%, #332725 100%);
+    color: #fff; padding: 44px 24px 36px; text-align: center;
+  }
+  header h1 { font-size: 27px; font-weight: 700; letter-spacing: .5px; }
+  header .sub { margin-top: 10px; color: #c7ccd4; font-size: 14px; }
+  header .meta { margin-top: 16px; display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  header .meta span {
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
+    padding: 5px 14px; border-radius: 20px; font-size: 12px;
+  }
+
+  .layout { display: flex; max-width: 1340px; margin: 26px auto 0; gap: 20px; padding: 0 20px; }
+  nav.toc {
+    position: sticky; top: 16px; align-self: flex-start;
+    width: 248px; flex-shrink: 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; max-height: calc(100vh - 40px); overflow-y: auto;
+  }
+  nav.toc h3 { font-size: 12px; color: var(--text-sub); margin-bottom: 10px; letter-spacing: .8px; }
+  nav.toc a {
+    display: block; color: var(--text); text-decoration: none; font-size: 13px;
+    padding: 7px 10px; border-radius: 8px; margin-bottom: 2px;
+    border-left: 3px solid transparent;
+  }
+  nav.toc a:hover { background: #f0f2f5; }
+  nav.toc a.g { border-left-color: var(--l1); }
+  nav.toc a.r { border-left-color: var(--l2); }
+  nav.toc a.y { border-left-color: #f2a900; }
+  nav.toc a.b { border-left-color: #2f81f7; }
+  nav.toc a.d { border-left-color: #8b949e; }
+  main { flex: 1; min-width: 0; }
+
+  section {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 26px; margin-bottom: 20px;
+  }
+  section > h2 { font-size: 19px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+  section > .lead { font-size: 13.5px; color: var(--text-sub); margin-bottom: 18px; }
+  h3 { font-size: 15.5px; margin: 22px 0 10px; }
+  h4 { font-size: 14px; margin: 16px 0 8px; color: #3a3f45; }
+  p { font-size: 14px; margin-bottom: 12px; color: #3a3f45; }
+  ul, ol { margin: 0 0 12px 22px; font-size: 14px; color: #3a3f45; }
+  li { margin-bottom: 7px; }
+  code.inline {
+    background: #f0f2f5; padding: 2px 6px; border-radius: 5px;
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12.5px; color: #c7254e;
+  }
+
+  .stagelist { margin: 18px 0; }
+  .stage {
+    display: flex; align-items: stretch; border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden; margin-bottom: 10px;
+  }
+  .stage .no {
+    width: 54px; flex-shrink: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; color: #fff; font-weight: 700;
+  }
+  .stage .no .n { font-size: 18px; line-height: 1; }
+  .stage .no .l { font-size: 10px; opacity: .8; margin-top: 3px; }
+  .stage .info { flex: 1; padding: 12px 16px; }
+  .stage .info .t { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
+  .stage .info .d { font-size: 12.5px; color: #5b6b7f; }
+  .stage .tag { display: flex; align-items: center; padding-right: 16px; }
+
+  .flow { margin: 18px 0; }
+  .step { display: flex; gap: 14px; margin-bottom: 0; position: relative; }
+  .step .idx {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff; z-index: 2;
+  }
+  .step .body { flex: 1; padding-bottom: 18px; }
+  .step .st { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  .step .sd { font-size: 13px; color: #4a5058; }
+  .step .arrow { position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: #e4e7ed; }
+  .step:last-child .arrow { display: none; }
+  .step:last-child .body { padding-bottom: 0; }
+
+  .branch {
+    border-left: 3px solid var(--border); background: #fafbfc;
+    border-radius: 0 8px 8px 0; padding: 9px 14px; margin: 8px 0;
+    font-size: 12.5px; display: block;
+  }
+  .branch .cond { font-weight: 700; color: #3a3f45; }
+  .branch .act { color: #5b6b7f; }
+  .branch.yes { border-left-color: var(--l1); }
+  .branch.no { border-left-color: #d62d20; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 14px 0; }
+  th {
+    background: #f0f2f5; padding: 10px 12px; text-align: left; font-weight: 600;
+    color: var(--text-sub); font-size: 12.5px; border-bottom: 2px solid var(--border);
+  }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--border); color: #3a3f45; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafbfc; }
+  td.center, th.center { text-align: center; }
+  .badge {
+    display: inline-block; padding: 2px 9px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; white-space: nowrap;
+  }
+  .badge.red { background: #ffe3e3; color: var(--l2); }
+  .badge.yellow { background: var(--l3-bg); color: var(--l3); }
+  .badge.blue { background: var(--l4-bg); color: var(--l4); }
+  .badge.green { background: var(--l1-bg); color: var(--l1); }
+  .badge.gray { background: #eef0f2; color: #555b63; }
+
+  .code-block {
+    background: var(--code-bg); border-radius: 10px; overflow: hidden;
+    margin: 14px 0; border: 1px solid #1a1d21;
+  }
+  .code-head {
+    background: #21252b; padding: 8px 14px; font-size: 11.5px; color: #9aa4b0;
+    display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #1a1d21;
+  }
+  .code-head .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5f56; }
+  .code-head .dot.y { background: #ffbd2e; }
+  .code-head .dot.g { background: #27c93f; }
+  .code-head .fname { margin-left: 6px; }
+  pre {
+    padding: 14px 16px; overflow-x: auto;
+    font-family: "SFMono-Regular", Consolas, "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.75; color: var(--code-text);
+  }
+  .c-cmt { color: #6a8a6a; }
+  .c-key { color: #ff7b72; }
+  .c-str { color: #a5d6ff; }
+  .c-num { color: #79c0ff; }
+  .c-type { color: #ffa657; }
+  .c-fn { color: #d2a8ff; }
+  .c-add { color: #7ee787; }
+  .c-del { color: #ff9b8f; text-decoration: line-through; }
+
+  .note {
+    border-radius: 10px; padding: 14px 18px; margin: 16px 0; font-size: 13.5px;
+    display: flex; gap: 12px; align-items: flex-start;
+  }
+  .note .ico { font-size: 16px; flex-shrink: 0; line-height: 1.5; }
+  .note.good { background: var(--l1-bg); border-left: 4px solid var(--l1); color: #14562a; }
+  .note.warn { background: var(--l3-bg); border-left: 4px solid #f2a900; color: #6b5100; }
+  .note.danger { background: var(--l2-bg); border-left: 4px solid #d62d20; color: #7a1a12; }
+  .note.info { background: var(--l4-bg); border-left: 4px solid #2f81f7; color: #14407f; }
+  .note b { font-weight: 700; }
+
+  .check-item {
+    display: flex; gap: 12px; padding: 11px 14px; border-radius: 8px;
+    background: #fafbfc; border: 1px solid var(--border); margin-bottom: 8px;
+    font-size: 13px; align-items: flex-start;
+  }
+  .check-item .box {
+    width: 18px; height: 18px; border: 2px solid #c7ccd4; border-radius: 4px;
+    flex-shrink: 0; margin-top: 1px;
+  }
+  .check-item .txt { flex: 1; }
+  .check-item .txt b { display: block; margin-bottom: 2px; }
+  .check-item .txt span { color: #6b7280; font-size: 12.5px; }
+
+  .envs { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+  .env {
+    flex: 1; min-width: 180px; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; background: #fafbfc;
+  }
+  .env .h { font-size: 13px; font-weight: 700; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .env .b { font-size: 12.5px; color: #5b6b7f; line-height: 1.7; }
+  .env .b code { font-family: Consolas, monospace; font-size: 11.5px; background: #eef0f2; padding: 1px 4px; border-radius: 3px; }
+
+  .final {
+    background: linear-gradient(135deg, #1f2329, #2b2f36); color: #e6edf3;
+    border-radius: 12px; padding: 26px 28px;
+  }
+  .final h2 { color: #fff; font-size: 18px; margin-bottom: 14px; }
+  .final ul { color: #c7ccd4; font-size: 13.5px; margin-left: 20px; }
+  .final li { margin-bottom: 9px; }
+  .final b { color: #ff9b8f; }
+
+  footer { text-align: center; color: var(--text-sub); font-size: 12px; margin-top: 30px; }
+
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    nav.toc { position: static; width: 100%; max-height: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Redis 接入全流程</h1>
+  <div class="sub">本地 Windows 开发 → GitHub → Linux 服务器 Docker 部署，一份代码跑通两端</div>
+  <div class="meta">
+    <span>8 个阶段</span>
+    <span>本地不用 Docker</span>
+    <span>环境变量切换</span>
+    <span>逐阶段可验证</span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc">
+    <h3>目录</h3>
+    <a href="#overview" class="d">◎ 全景与核心原则</a>
+    <a href="#stage1" class="g">① 本地安装 Redis</a>
+    <a href="#stage2" class="b">② 代码接入</a>
+    <a href="#stage3" class="b">③ 本地验证连通</a>
+    <a href="#stage4" class="y">④ 业务改造</a>
+    <a href="#stage5" class="y">⑤ 提交到 GitHub</a>
+    <a href="#stage6" class="r">⑥ Linux 首次部署</a>
+    <a href="#stage7" class="r">⑦ 日常更新流程</a>
+    <a href="#stage8" class="g">⑧ 线上验证</a>
+    <a href="#traps" class="r">◎ 八个坑</a>
+    <a href="#cheat" class="d">◎ 命令速查</a>
+  </nav>
+
+  <main>
+
+    <!-- ===== 全景 ===== -->
+    <section id="overview">
+      <h2>全景：三个环境，一份代码</h2>
+      <div class="lead">先建立这张地图，后面每一步都是在上面填格子。</div>
+
+      <div class="envs">
+        <div class="env">
+          <div class="h"><span class="badge green">本地</span> Windows</div>
+          <div class="b">
+            IDEA 跑后端 8080<br>
+            本机 MySQL 3306<br>
+            <b>本机 Redis 6379</b><br>
+            前端 npm run dev<br>
+            <span style="color:#a41e11">不用 Docker</span>
+          </div>
+        </div>
+        <div class="env">
+          <div class="h"><span class="badge gray">中转</span> GitHub</div>
+          <div class="b">
+            <code>coal-sales</code> 仓库<br>
+            分支 <code>main</code><br>
+            代码 + compose + Dockerfile<br>
+            <span style="color:#5b6b7f">只是存储，不运行</span>
+          </div>
+        </div>
+        <div class="env">
+          <div class="h"><span class="badge blue">线上</span> Linux</div>
+          <div class="b">
+            <code>git pull</code> 拉代码<br>
+            docker compose 起 4 个容器<br>
+            web / backend / <b>redis</b> / mysql<br>
+            只对外暴露 80
+          </div>
+        </div>
+      </div>
+
+      <h3>核心原则：一份代码，两个 host</h3>
+      <p>整套方案最容易搞混的地方就在这——<b>同一份代码，在两地要用不同的地址连 Redis</b>。解决办法是用一个环境变量把差异抽出来：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">application.yaml</span></div>
+<pre>spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}    <span class="c-cmt"># 读不到环境变量 → localhost</span>
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:123456}</pre>
+      </div>
+
+      <table>
+        <thead><tr><th style="width:22%">环境</th><th style="width:26%">REDIS_HOST</th><th>实际连到哪</th></tr></thead>
+        <tbody>
+          <tr><td>本地 IDEA</td><td>未设置 → 默认 <code class="inline">localhost</code></td><td>你 Windows 上的 Redis</td></tr>
+          <tr><td>Linux 容器</td><td>compose 注入 <code class="inline">redis</code></td><td>Docker 网络内的 redis 容器</td></tr>
+        </tbody>
+      </table>
+
+      <div class="note info">
+        <span class="ico">💡</span>
+        <div><b>关键认知：</b>「改 compose」和「跑 compose」是两件事。
+        你在本地<b>编辑</b> `docker-compose.yml`（因为它只能在本地改），但它只在 Linux 上<b>被执行</b>。
+        本地不装 Docker，所以改了也不影响 IDEA 开发。</div>
+      </div>
+    </section>
+
+    <!-- ===== 阶段1 ===== -->
+    <section id="stage1">
+      <h2>① 本地安装 Redis</h2>
+      <div class="lead">跟你装 MySQL 是一回事——装在本机，localhost 直连。不需要连服务器。</div>
+
+      <p>Redis 官方只提供 Linux 版，Windows 上用社区移植版。推荐 <b>tporadowski/redis 的 .msi</b>：装完自动注册成 Windows 服务，开机自启，不用每次手动开窗口。</p>
+
+      <h3>下载</h3>
+      <p>打开 <code class="inline">https://github.com/tporadowski/redis/releases</code>，下载 <code class="inline">Redis-x64-5.0.14.1.msi</code>。</p>
+
+      <h3>安装三步</h3>
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">1</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">双击 msi，一路 Next</div>
+            <div class="sd">默认装到 <code class="inline">C:\Program Files\Redis</code>，装完自动启动服务并加入 PATH。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">2</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">改密码</div>
+            <div class="sd">编辑 <code class="inline">C:\Program Files\Redis\redis.windows-service.conf</code>，找 <code class="inline"># requirepass foobared</code>，改成 <code class="inline">requirepass 123456</code>。<br>
+            <b>注意是带 <code class="inline">-service</code> 的那个文件</b>，另一个是手动启动用的。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">3</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">重启服务</div>
+            <div class="sd">管理员 CMD 执行 <code class="inline">net stop Redis</code> 然后 <code class="inline">net start Redis</code>，否则新密码不生效。</div>
+          </div>
+        </div>
+      </div>
+
+      <h3>验证</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">CMD</span></div>
+<pre><span class="c-cmt">&gt; 任意目录执行（msi 已加 PATH）</span>
+redis-cli -a <span class="c-num">123456</span> ping
+<span class="c-str">PONG</span>                              <span class="c-cmt"># 成功标志</span>
+
+<span class="c-cmt">&gt; 确认端口</span>
+netstat -ano | findstr <span class="c-num">6379</span>
+<span class="c-cmt">TCP  127.0.0.1:6379  ...  LISTENING</span></pre>
+      </div>
+
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><b>为什么强调 5.0 够用：</b>你要用的命令（<code class="inline">SET</code>/<code class="inline">GET</code>/<code class="inline">DEL</code>/<code class="inline">EXPIRE</code>/<code class="inline">HSET</code>/<code class="inline">EVAL</code>）全在 5.0 里。
+        Redis 6/7 新增的 ACL、多线程 IO 这个项目用不上。<b>本地 5.0、Linux 7.x，代码零差异。</b></div>
+      </div>
+    </section>
+
+    <!-- ===== 阶段2 ===== -->
+    <section id="stage2">
+      <h2>② 代码接入（三个文件）</h2>
+      <div class="lead">这一步只加基础设施，业务逻辑一行不改。是最安全的暂停点。</div>
+
+      <h3>2.1 <code class="inline">coal-sales/pom.xml</code></h3>
+      <p>在 <code class="inline">&lt;dependencies&gt;</code> 里加两个（版本由父 POM 管理，<b>不要写 version</b>）：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">pom.xml</span></div>
+<pre><span class="c-add">&lt;dependency&gt;
+    &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+    &lt;artifactId&gt;spring-boot-starter-data-redis&lt;/artifactId&gt;
+&lt;/dependency&gt;
+&lt;dependency&gt;
+    &lt;groupId&gt;org.apache.commons&lt;/groupId&gt;
+    &lt;artifactId&gt;commons-pool2&lt;/artifactId&gt;
+&lt;/dependency&gt;</span></pre>
+      </div>
+
+      <p>第二个是 Lettuce 连接池。<b>不加也不会报错</b>，但并发时会退化成单连接排队，属于隐性坑。</p>
+
+      <h3>2.2 <code class="inline">application.yaml</code></h3>
+      <p>加在 <code class="inline">spring:</code> 下面，和 <code class="inline">datasource</code> 平级：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">application.yaml</span></div>
+<pre>spring:
+  datasource:
+    <span class="c-cmt"># ... 原有配置不动</span>
+
+<span class="c-add">  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:123456}
+      database: 0
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 1s</span></pre>
+      </div>
+
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><code class="inline">:localhost</code> 这个默认值<b>不能省</b>。省掉之后本地 IDEA 会直接报
+        <code class="inline">Could not resolve placeholder 'REDIS_HOST'</code> 启动失败。</div>
+      </div>
+
+      <h3>2.3 新建 <code class="inline">config/RedisConfig.java</code></h3>
+      <p>放在 <code class="inline">MybatisPlusConfig</code>、<code class="inline">CorsConfig</code> 同一个目录：</p>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">RedisConfig.java（新建）</span></div>
+<pre><span class="c-key">package</span> com.nczy.coalsales.config;
+
+<span class="c-key">import</span> org.springframework.context.annotation.Bean;
+<span class="c-key">import</span> org.springframework.context.annotation.Configuration;
+<span class="c-key">import</span> org.springframework.data.redis.connection.RedisConnectionFactory;
+<span class="c-key">import</span> org.springframework.data.redis.core.RedisTemplate;
+<span class="c-key">import</span> org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+<span class="c-key">import</span> org.springframework.data.redis.serializer.StringRedisSerializer;
+
+<span class="c-key">@Configuration</span>
+<span class="c-key">public class</span> <span class="c-type">RedisConfig</span> {
+
+    <span class="c-key">@Bean</span>
+    <span class="c-key">public</span> <span class="c-type">RedisTemplate</span>&lt;<span class="c-type">String</span>, <span class="c-type">Object</span>&gt; <span class="c-fn">redisTemplate</span>(<span class="c-type">RedisConnectionFactory</span> factory) {
+        <span class="c-type">RedisTemplate</span>&lt;<span class="c-type">String</span>, <span class="c-type">Object</span>&gt; t = <span class="c-key">new</span> <span class="c-type">RedisTemplate</span>&lt;&gt;();
+        t.setConnectionFactory(factory);
+
+        <span class="c-type">StringRedisSerializer</span> keySer = <span class="c-key">new</span> <span class="c-type">StringRedisSerializer</span>();
+        <span class="c-type">GenericJackson2JsonRedisSerializer</span> valSer =
+                <span class="c-key">new</span> <span class="c-type">GenericJackson2JsonRedisSerializer</span>();
+
+        t.setKeySerializer(keySer);
+        t.setHashKeySerializer(keySer);
+        t.setValueSerializer(valSer);
+        t.setHashValueSerializer(valSer);
+        t.afterPropertiesSet();       <span class="c-cmt">// 不能漏，否则部分版本报 not initialized</span>
+        <span class="c-key">return</span> t;
+    }
+}</pre>
+      </div>
+
+      <p><b>为什么必须有这个类：</b>Spring Boot 默认的 <code class="inline">RedisTemplate</code> 用 JDK 序列化，存进去的 key 是 <code class="inline">\xac\xed\x00\x05t\x00</code> 这种乱码，在 <code class="inline">redis-cli</code> 里完全没法看。换成 String 键 + JSON 值之后才是人能读的。</p>
+    </section>
+
+    <!-- ===== 阶段3 ===== -->
+    <section id="stage3">
+      <h2>③ 本地验证连通</h2>
+      <div class="lead">在写任何业务代码之前，先确认这条路是通的。</div>
+
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">1</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">启动 Spring Boot</div>
+            <div class="sd">控制台<b>不应出现</b> <code class="inline">Unable to connect to Redis</code>。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">2</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body">
+            <div class="st">临时写一行测试</div>
+            <div class="sd">任意 Controller 注入 <code class="inline">StringRedisTemplate</code>，加一句
+            <code class="inline">opsForValue().set("test:hello", "煤炭销售")</code>，调一次接口。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">3</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">去 redis-cli 里确认</div>
+            <div class="sd">能看到 key、<b>中文不乱码</b>，就说明 RedisConfig 生效了。验证完删掉临时代码。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">redis-cli</span></div>
+<pre><span class="c-num">127.0.0.1</span>:6379&gt; KEYS test:*
+<span class="c-num">1</span>) <span class="c-str">"test:hello"</span>
+
+<span class="c-num">127.0.0.1</span>:6379&gt; GET test:hello
+<span class="c-str">"煤炭销售"</span>                    <span class="c-cmt"># 中文正常 = 序列化配置正确</span></pre>
+      </div>
+
+      <div class="note good">
+        <span class="ico">✅</span>
+        <div><b>做到这里就该提交一次。</b>基础设施部分单独一个 commit，后面业务改造出问题可以干净回滚。</div>
+      </div>
+    </section>
+
+    <!-- ===== 阶段4 ===== -->
+    <section id="stage4">
+      <h2>④ 业务改造（按收益排序）</h2>
+      <div class="lead">四个改造点，前两个收益最大。每个改完单独测，不要一次全改。</div>
+
+      <table>
+        <thead><tr><th class="center" style="width:8%">顺序</th><th style="width:26%">改什么</th><th style="width:38%">涉及文件</th><th>收益</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="center"><b>1</b></td>
+            <td>Token 白名单</td>
+            <td><code class="inline">TokenStore</code>(新建)<br><code class="inline">AuthService</code> / <code class="inline">JwtAuthenticationFilter</code> / <code class="inline">AuthController</code></td>
+            <td>登出/踢人即时生效 + <b>每请求 0 次查库</b></td>
+          </tr>
+          <tr>
+            <td class="center"><b>2</b></td>
+            <td>字典缓存</td>
+            <td><code class="inline">SysDictServiceImpl</code></td>
+            <td>本地 ConcurrentHashMap 换 Redis，多实例共享</td>
+          </tr>
+          <tr>
+            <td class="center"><b>3</b></td>
+            <td>商品缓存</td>
+            <td><code class="inline">CoalProductServiceImpl</code></td>
+            <td>详情页（`getCoalProduct`）走缓存</td>
+          </tr>
+          <tr>
+            <td class="center"><b>4</b></td>
+            <td>部署配置</td>
+            <td><code class="inline">docker-compose.yml</code></td>
+            <td>给 Linux 用，本地不影响</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>改造 1 的四个动作</h3>
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">1</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st">新建 <code class="inline">security/TokenStore.java</code></div>
+            <div class="sd">三个 key 的读写门面：<code class="inline">coal:login:token:{token}→userId</code>、
+            <code class="inline">coal:login:user:{userId}→token</code>、<code class="inline">coal:user:info:{userId}→SysUser</code>。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">2</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st"><code class="inline">AuthService.java:73-75</code> 签发后写 Redis</div>
+            <div class="sd">TTL 必须用同一个 <code class="inline">expireHours</code>（来自字典 <code class="inline">jwt_expire_hours</code>），不能另写常量。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">3</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st"><code class="inline">JwtAuthenticationFilter.java:36-62</code> 加白名单</div>
+            <div class="sd">验签后查 Redis，不存在则 clearContext。同时把第 45 行的 <code class="inline">selectById</code> 改成走缓存。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">4</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body">
+            <div class="st"><code class="inline">AuthController.java:31-37</code> 补 logout</div>
+            <div class="sd">现在的空壳（注释写着「JWT 无状态，服务端无需处理」）换成真的删 key。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="note info">
+        <span class="ico">📌</span>
+        <div>完整代码见 <b>docs/Token登录结合Redis实现方案.html</b> 第 ⑦ 节，四个文件逐行给了改法。</div>
+      </div>
+
+      <h3>改造 1 的自测</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">登录 → 登出 全链路</span></div>
+<pre><span class="c-cmt"># 1. 登录后</span>
+KEYS coal:login:*            <span class="c-cmt"># 应有 2 个（token 主索引 + 反向索引）</span>
+TTL coal:login:token:xxx     <span class="c-cmt"># 应 ≈ 7200，不能是 -1</span>
+
+<span class="c-cmt"># 2. 带 token 请求接口</span>
+<span class="c-cmt">#    正常返回，且日志里没有 SELECT 用户表</span>
+
+<span class="c-cmt"># 3. 调 /api/auth/logout</span>
+KEYS coal:login:*            <span class="c-cmt"># 应为空</span>
+
+<span class="c-cmt"># 4. 拿旧 token 再请求</span>
+<span class="c-cmt">#    应返回 401「未认证或登录已过期」</span></pre>
+      </div>
+    </section>
+
+    <!-- ===== 阶段5 ===== -->
+    <section id="stage5">
+      <h2>⑤ 提交到 GitHub</h2>
+      <div class="lead">分两次 commit，出问题好回滚。</div>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">bash</span></div>
+<pre><span class="c-cmt"># 第一次：只有基础设施</span>
+git add coal-sales/pom.xml \
+        coal-sales/src/main/resources/application.yaml \
+        coal-sales/src/main/java/com/nczy/coalsales/config/RedisConfig.java
+git commit -m <span class="c-str">"feat: 接入 Redis（依赖 + 配置 + RedisConfig）"</span>
+
+<span class="c-cmt"># 第二次：业务改造</span>
+git add .
+git commit -m <span class="c-str">"feat: 登录 token 存入 Redis 白名单，支持登出与踢人"</span>
+
+git push origin main</pre>
+      </div>
+
+      <h3>推送前检查三件事</h3>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>1. git status 里没有 target/</b><span>后端构建产物，.gitignore 里已排除，但新增目录要留意</span></div></div>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>2. 没有 .env 或密钥文件</b><span>密码类文件不要进仓库</span></div></div>
+      <div class="check-item"><div class="box"></div><div class="txt"><b>3. docker-compose.yml 已包含 redis 服务</b><span>这次改动是给 Linux 准备的，必须提交</span></div></div>
+
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div><b>仓库是公开的话：</b>现在 <code class="inline">docker-compose.yml</code> 里 <code class="inline">MYSQL_ROOT_PASSWORD: "123456"</code> 和 Redis 密码都是明文。
+        毕设项目风险不大，但规范做法是放进 <code class="inline">.env</code>（加进 .gitignore，服务器上单独创建），compose 里用 <code class="inline">${MYSQL_ROOT_PASSWORD}</code> 引用。</div>
+      </div>
+    </section>
+
+    <!-- ===== 阶段6 ===== -->
+    <section id="stage6">
+      <h2>⑥ Linux 首次部署</h2>
+      <div class="lead">服务器上只需 Docker，不用装 JDK、Maven、Redis——Dockerfile 里已经包含构建环境。</div>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">Linux</span></div>
+<pre>cd /opt
+git clone https://github.com/zengwei1104/coal-sales.git
+cd coal-sales
+docker compose up -d --build
+
+<span class="c-cmt"># 应该看到 4 个容器</span>
+docker compose ps
+<span class="c-cmt">NAME            STATUS</span>
+<span class="c-cmt">coal-mysql      Up (healthy)</span>
+<span class="c-cmt">coal-redis      Up (healthy)</span>     <span class="c-cmt">← 新增</span>
+<span class="c-cmt">coal-backend    Up</span>
+<span class="c-cmt">coal-web        Up</span></pre>
+      </div>
+
+      <p>首次启动 MySQL 会执行 <code class="inline">sql/</code> 下的初始化脚本建表灌数据，大概等 30 秒。后端镜像里的 <code class="inline">mvn package</code> 走 Dockerfile 里配的阿里云镜像，约 2~3 分钟。</p>
+
+      <h3>compose 里 redis 那段（提交进仓库的版本）</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">docker-compose.yml</span></div>
+<pre>services:
+<span class="c-add">  redis:
+    image: redis:7-alpine
+    container_name: coal-redis
+    command: redis-server --requirepass 123456 --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "123456", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped</span>
+
+  backend:
+    depends_on:
+      mysql:
+        condition: service_healthy
+<span class="c-add">      redis:
+        condition: service_healthy</span>
+    environment:
+      DB_USERNAME: root
+      DB_PASSWORD: "123456"
+<span class="c-add">      REDIS_HOST: redis</span>          <span class="c-cmt"># 关键：用服务名，不是 localhost</span>
+
+<span class="c-add">volumes:
+  redis-data:</span></pre>
+      </div>
+
+      <div class="note danger">
+        <span class="ico">🔴</span>
+        <div><b>不要写 <code class="inline">ports: - "6379:6379"</code>。</b>
+        本地开发时没 Docker 所以用不到映射；Linux 上后端和 Redis 在同一个 Docker 网络里靠服务名直连，<b>根本不需要往宿主机暴露端口</b>。
+        暴露之后如果服务器有公网 IP，6379 就对着全世界开放，Redis 被扫到爆破是很常见的事故。</div>
+      </div>
+    </section>
+
+    <!-- ===== 阶段7 ===== -->
+    <section id="stage7">
+      <h2>⑦ 日常更新流程</h2>
+      <div class="lead">这一段只有一个重点：什么时候必须 <code class="inline">--build</code>。</div>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">Linux · 每次更新</span></div>
+<pre>cd /opt/coal-sales
+git pull
+docker compose up -d --build backend     <span class="c-cmt"># 改了 Java 必须 --build</span>
+docker compose ps
+docker logs -f coal-backend</pre>
+      </div>
+
+      <table>
+        <thead><tr><th style="width:34%">改了什么</th><th>要执行的命令</th></tr></thead>
+        <tbody>
+          <tr><td>只改了 <code class="inline">docker-compose.yml</code></td><td><code class="inline">docker compose up -d</code>（配置变更自动重建容器）</td></tr>
+          <tr><td>Java 代码 / <code class="inline">pom.xml</code></td><td><code class="inline">docker compose up -d --build backend</code></td></tr>
+          <tr><td>前端 Vue</td><td><code class="inline">docker compose up -d --build web</code></td></tr>
+          <tr><td>两边都改</td><td><code class="inline">docker compose up -d --build</code></td></tr>
+        </tbody>
+      </table>
+
+      <div class="note danger">
+        <span class="ico">🔴</span>
+        <div><b>最容易踩的坑：</b>
+        <div style="margin-top:6px"><code class="inline" style="background:rgba(0,0,0,.06)">git pull</code> + <code class="inline" style="background:rgba(0,0,0,.06)">docker compose restart backend</code> ← <b>错</b></div>
+        <div style="margin-top:6px"><code class="inline">restart</code> 只是重启容器，<b>镜像没重建，新 jar 根本没进去</b>。表现是「明明改了代码，线上一点变化没有」。</div></div>
+      </div>
+
+      <h3>省事写法：建个部署脚本</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">deploy.sh（服务器上，不进 git）</span></div>
+<pre><span class="c-cmt">#!/bin/bash</span>
+cd /opt/coal-sales
+git pull || exit <span class="c-num">1</span>
+docker compose up -d --build backend web
+docker compose ps
+docker logs --tail <span class="c-num">30</span> coal-backend</pre>
+      </div>
+      <p>以后 <code class="inline">./deploy.sh</code> 一句话搞定。</p>
+    </section>
+
+    <!-- ===== 阶段8 ===== -->
+    <section id="stage8">
+      <h2>⑧ 线上验证</h2>
+      <div class="lead">三步，最后一步最有说服力。</div>
+
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">Linux</span></div>
+<pre><span class="c-cmt"># 1. Redis 容器活着</span>
+docker exec -it coal-redis redis-cli -a <span class="c-num">123456</span> ping
+<span class="c-str">PONG</span>
+
+<span class="c-cmt"># 2. 后端没报连接错误</span>
+docker logs coal-backend | grep -i redis
+<span class="c-cmt"># 应该没有任何报错输出</span>
+
+<span class="c-cmt"># 3. 浏览器登录一次，再看 Redis</span>
+docker exec -it coal-redis redis-cli -a <span class="c-num">123456</span> KEYS <span class="c-str">'coal:*'</span>
+<span class="c-num">1</span>) <span class="c-str">"coal:login:token:eyJhbGci..."</span>
+<span class="c-num">2</span>) <span class="c-str">"coal:login:user:1"</span></pre>
+      </div>
+
+      <div class="note good">
+        <span class="ico">✅</span>
+        <div><b>第 3 步才是真正的验收标准。</b>浏览器登录 → 服务器 Redis 里冒出 <code class="inline">coal:login:*</code>，
+        说明「浏览器 → Nginx → backend 容器 → redis 容器」整条链路全部打通。在这之前的所有检查都只是「看起来正常」。</div>
+      </div>
+
+      <h3>完整链路回顾</h3>
+      <div class="flow">
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">1</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body"><div class="st">本地改代码</div><div class="sd">IDEA 里跑通，本地 Redis 里能看到 key。</div></div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l4)">2</div>
+          <div class="arrow" style="background:var(--l4-bd)"></div>
+          <div class="body"><div class="st">git push</div><div class="sd">代码 + compose + Dockerfile 一起上 GitHub。</div></div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l2)">3</div>
+          <div class="arrow" style="background:var(--l2-bd)"></div>
+          <div class="body"><div class="st">Linux git pull + --build</div><div class="sd">镜像重建，新 jar 进容器。</div></div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">4</div>
+          <div class="arrow" style="background:var(--l1-bd)"></div>
+          <div class="body"><div class="st">四容器就绪</div><div class="sd">backend 通过服务名 <code class="inline">redis</code> 连接，不经过宿主机端口。</div></div>
+        </div>
+        <div class="step">
+          <div class="idx" style="background:var(--l1)">5</div>
+          <div class="body"><div class="st">浏览器登录 → Redis 出现 key</div><div class="sd">链路闭合。</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 坑 ===== -->
+    <section id="traps">
+      <h2>八个坑（按踩中概率排序）</h2>
+
+      <table>
+        <thead><tr><th class="center" style="width:6%">#</th><th style="width:26%">现象 / 报错</th><th style="width:30%">原因</th><th>解法</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="center"><b>1</b></td>
+            <td>改了代码，线上没变化</td>
+            <td>用了 <code class="inline">restart</code> 而不是 <code class="inline">--build</code></td>
+            <td><code class="inline">docker compose up -d --build backend</code></td>
+          </tr>
+          <tr>
+            <td class="center"><b>2</b></td>
+            <td><code class="inline">Unable to connect to Redis</code>（本地）</td>
+            <td><code class="inline">redis-server</code> 没起 / 服务没启动</td>
+            <td><code class="inline">net start Redis</code>，确认 6379 在 LISTENING</td>
+          </tr>
+          <tr>
+            <td class="center"><b>3</b></td>
+            <td><code class="inline">Connection refused: localhost:6379</code>（Linux）</td>
+            <td>容器里连 localhost = 连容器自己</td>
+            <td>compose 注入 <code class="inline">REDIS_HOST: redis</code></td>
+          </tr>
+          <tr>
+            <td class="center"><b>4</b></td>
+            <td><code class="inline">NOAUTH</code> / <code class="inline">WRONGPASS</code></td>
+            <td>密码不一致，或改配置后没重启</td>
+            <td>三处密码对齐，<code class="inline">net stop/start Redis</code></td>
+          </tr>
+          <tr>
+            <td class="center"><b>5</b></td>
+            <td>key 是 <code class="inline">\xac\xed</code> 乱码</td>
+            <td>RedisConfig 没生效</td>
+            <td>检查 <code class="inline">@Configuration</code> + <code class="inline">@Bean</code></td>
+          </tr>
+          <tr>
+            <td class="center"><b>6</b></td>
+            <td><code class="inline">Could not resolve placeholder</code></td>
+            <td><code class="inline">${}</code> 少了默认值</td>
+            <td>写 <code class="inline">${REDIS_HOST:localhost}</code></td>
+          </tr>
+          <tr>
+            <td class="center"><b>7</b></td>
+            <td>改了 <code class="inline">sql/</code> 但线上表没变</td>
+            <td>MySQL 只在数据卷为空时跑 initdb</td>
+            <td>手动执行 SQL，或 <code class="inline">down -v</code>（会删数据）</td>
+          </tr>
+          <tr>
+            <td class="center"><b>8</b></td>
+            <td><code class="inline">git pull</code> 冲突</td>
+            <td>服务器上手改过被跟踪的文件</td>
+            <td>密码放 <code class="inline">.env</code>，服务器只读不改</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>首次上线的一个必然影响</h3>
+      <div class="note warn">
+        <span class="ico">⚠️</span>
+        <div>Linux 上的 Redis 是<b>全新空实例</b>，里面没有任何 token。如果登录已改成白名单校验，
+        <b>正在使用的用户会全部 401，需要重新登录</b>。这是正常现象，不是 bug——选个没人用的时候部署。</div>
+      </div>
+
+      <h3>一个新版本容器要不要动 Redis 数据</h3>
+      <p>不用。<code class="inline">--build</code> 只重建 backend 镜像，<code class="inline">coal-redis</code> 容器和 <code class="inline">redis-data</code> 卷都不动，用户登录态保留。</p>
+    </section>
+
+    <!-- ===== 速查 ===== -->
+    <section id="cheat">
+      <h2>命令速查</h2>
+
+      <h3>本地 Windows</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">CMD（管理员）</span></div>
+<pre>net start Redis                       <span class="c-cmt"># 启动服务</span>
+net stop Redis                        <span class="c-cmt"># 停止（改配置后用）</span>
+redis-cli -a 123456 ping              <span class="c-cmt"># 连通性</span>
+redis-cli -a 123456 KEYS <span class="c-str">'coal:*'</span>      <span class="c-cmt"># 看业务 key</span>
+redis-cli -a 123456 FLUSHDB           <span class="c-cmt"># 清空当前库（本地随便玩）</span>
+netstat -ano | findstr 6379           <span class="c-cmt"># 确认端口</span></pre>
+      </div>
+
+      <h3>Linux 服务器</h3>
+      <div class="code-block">
+        <div class="code-head"><span class="dot"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">bash</span></div>
+<pre><span class="c-cmt"># 部署 / 更新</span>
+git pull
+docker compose up -d --build backend
+docker compose ps
+
+<span class="c-cmt"># 排错</span>
+docker logs --tail 100 coal-backend
+docker logs --tail 100 coal-redis
+docker exec -it coal-backend ss -tlnp        <span class="c-cmt"># 容器内端口</span>
+
+<span class="c-cmt"># Redis 检查</span>
+docker exec -it coal-redis redis-cli -a 123456 ping
+docker exec -it coal-redis redis-cli -a 123456 KEYS <span class="c-str">'coal:*'</span>
+docker exec -it coal-redis redis-cli -a 123456 INFO memory | head -5
+
+<span class="c-cmt"># 进容器内部看</span>
+docker exec -it coal-backend sh</pre>
+      </div>
+
+      <h3>Redis 常用命令（调试够用）</h3>
+      <table>
+        <thead><tr><th style="width:38%">命令</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td><code class="inline">KEYS coal:*</code></td><td>列出匹配的 key（<b>生产慎用</b>，数据多会阻塞）</td></tr>
+          <tr><td><code class="inline">TTL key</code></td><td>剩余秒数；<code class="inline">-1</code> 表示没设过期，<code class="inline">-2</code> 表示不存在</td></tr>
+          <tr><td><code class="inline">GET key</code></td><td>看值</td></tr>
+          <tr><td><code class="inline">DEL key</code></td><td>删 key（手动模拟踢人）</td></tr>
+          <tr><td><code class="inline">HGETALL key</code></td><td>看整个 Hash（字典缓存用）</td></tr>
+          <tr><td><code class="inline">DBSIZE</code></td><td>当前库有多少 key</td></tr>
+          <tr><td><code class="inline">INFO memory</code></td><td>内存占用</td></tr>
+          <tr><td><code class="inline">MONITOR</code></td><td>实时看所有命令（调试神器，记得 Ctrl+C 退出）</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ===== 总结 ===== -->
+    <section>
+      <h2>总结</h2>
+
+      <div class="final">
+        <h2>六条核心结论</h2>
+        <ul>
+          <li><b>Redis 不需要服务器才能用。</b>本地装个 Windows 版，和装 MySQL 是一回事——它就是「另一个本机服务」。</li>
+          <li><b>一份代码，两个 host。</b><code style="color:#a5d6ff">${REDIS_HOST:localhost}</code> 是全部机关：本地落默认值，Linux 由 compose 注入服务名。</li>
+          <li><b>compose 在本地改、在 Linux 跑。</b>本地没 Docker，改了不影响开发；它是给部署准备的说明书。</li>
+          <li><b>容器里的 localhost 是容器自己。</b>所以 Linux 上必须用服务名 <code style="color:#a5d6ff">redis</code>，而不是 localhost。</li>
+          <li><b>改了 Java 必须 <code style="color:#a5d6ff">--build</code>。</b><code style="color:#a5d6ff">restart</code> 不重建镜像，「改了没生效」的锅九成在这。</li>
+          <li><b>最终验收只有一条：</b>浏览器登录后，服务器 Redis 里出现 <code style="color:#a5d6ff">coal:login:*</code>。</li>
+        </ul>
+      </div>
+
+      <h3 style="margin-top:24px">推荐执行节奏</h3>
+      <table>
+        <thead><tr><th style="width:26%">阶段</th><th style="width:22%">做到什么程度</th><th>为什么停在这</th></tr></thead>
+        <tbody>
+          <tr><td>① 装 Redis + 三处代码</td><td><code class="inline">GET test:hello</code> 返回中文</td><td>基础设施通了，提交一次，风险可控</td></tr>
+          <tr><td>② Token 白名单</td><td>登出后旧 token 401</td><td>收益最大，单独测通再往下</td></tr>
+          <tr><td>③ 字典 / 商品缓存</td><td>命中缓存后不再查库</td><td>纯性能优化，可以慢慢来</td></tr>
+          <tr><td>④ push + Linux 部署</td><td><code class="inline">coal:*</code> 出现在服务器 Redis</td><td>链路闭合，可以答辩演示</td></tr>
+        </tbody>
+      </table>
+
+      <div class="note info">
+        <span class="ico">📌</span>
+        <div><b>相关文档：</b>
+        <b>Token登录结合Redis实现方案.html</b>（白名单四改动的完整代码）、
+        <b>并发处理四层架构.html</b>（缓存三防与双写一致性）、
+        <b>Redis命令速查表.html</b>（命令手册）。</div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  煤炭销售管理系统 · 技术流程文档 &nbsp;|&nbsp; Redis 接入：本地开发到 Linux 部署
+</footer>
+
+</body>
+</html>
