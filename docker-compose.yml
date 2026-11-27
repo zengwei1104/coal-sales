@@ -17,16 +17,37 @@ services:
       retries: 10
     restart: unless-stopped
 
+  redis:
+    image: redis:7.4-alpine
+    container_name: coal-redis
+    environment:
+      TZ: Asia/Shanghai
+    command: redis-server --requirepass 123456 --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "123456", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   backend:
     build: ./coal-sales
     container_name: coal-backend
     depends_on:
       mysql:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DB_USERNAME: root
       DB_PASSWORD: "123456"
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/coal_sales?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: "123456"
+      REDIS_DB: "0"
     restart: unless-stopped
 
   web:
@@ -40,3 +61,4 @@ services:
 
 volumes:
   mysql-data:
+  redis-data:
